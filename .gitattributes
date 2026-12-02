@@ -1,0 +1,8 @@
+# リポジトリ内のテキストはすべて LF で管理する（Windows で clone しても .sh が CRLF にならないように）。
+# Windows 向けの BOM と CRLF は、配布物の作成時に scripts/make-dist.sh が付ける。
+* text=auto eol=lf
+
+*.qcow2 binary
+*.vdi   binary
+*.tar   binary
+*.zip   binary
