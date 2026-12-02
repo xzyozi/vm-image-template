@@ -1,0 +1,86 @@
+# =============================================================================
+# CI — Packer + QEMU/KVM で VM イメージをビルドし、VirtualBox 配布物まで作る
+#
+# 前提（Runner ごとに確認する。まず net-check / kvm-check ジョブの結果を見る）:
+#   - Runner の config.toml で /dev/kvm がジョブコンテナに渡されること
+#       [runners.docker] devices = ["/dev/kvm"]
+#   - ジョブ timeout が十分であること（KVM ありで基盤のみなら 30 分程度。tcg は数時間）
+#   - 外部ネットワーク（apt / HashiCorp / GitHub / Rocky / Docker Hub）へ出られること
+#
+# プロキシは実行環境から拾う（値はリポジトリに書かない）。優先順位は scripts/proxy-env.sh 参照。
+#   認証情報を含む場合は CI/CD 変数 PROXY_URL を Masked にする（ログでは自動で伏せる）。
+#
+# ビルダーの導入は scripts/install-builder-deps.sh（Dockerfile と共通）。
+# =============================================================================
+
+stages:
+  - check
+  - build
+
+default:
+  tags:
+    - your-runner-tag   # TEMPLATE: GitLab Runner のタグ
+
+.builder:
+  image: ubuntu:24.04
+  before_script:
+    - . scripts/proxy-env.sh
+    - echo "proxy=$(mask_url "$PROXY_URL") (source=$PROXY_SOURCE)"
+    - bash scripts/install-builder-deps.sh
+    - export PACKER_CACHE_DIR="$CI_PROJECT_DIR/.cache/packer" PACKER_PLUGIN_PATH="$CI_PROJECT_DIR/.cache/plugins"
+    # Packer 変数は環境変数で渡す（値をコマンドラインに出さない）
+    - export PKR_VAR_proxy_url="$PROXY_URL" PKR_VAR_no_proxy="$NO_PROXY_LIST"
+  cache:
+    key: packer
+    paths:
+      - .cache/
+
+# 外部サイトへ到達できるか（プロキシ/DNS/証明書の切り分け）。失敗してもパイプラインは止めない
+net-check:
+  image: ubuntu:24.04
+  stage: check
+  allow_failure: true
+  before_script:
+    - . scripts/proxy-env.sh
+    - apt-get update -qq && apt-get install -y -qq --no-install-recommends curl ca-certificates || echo "※ apt が失敗（プロキシ未設定の可能性）。curl が無ければ診断できません"
+  script:
+    - bash scripts/net-check.sh
+
+# Runner で KVM が使えるかの確認
+kvm-check:
+  extends: .builder
+  stage: check
+  allow_failure: true   # KVM が無くても build-image は tcg で試行する
+  script:
+    - ls -l /dev/kvm
+    - qemu-system-x86_64 -accel help
+    - nproc && free -g && df -h .
+    - packer init packer && packer validate packer
+
+# VM イメージのビルド → 配布物（VDI を zip 圧縮）の作成までを一気通貫で行う。
+# dist-src/ に雛形マーカーが残っていると make-dist.sh が止まる（案件向けに埋めてから使う）。
+# artifact は付けていない。容量上限を確認してから Package Registry / S3 などへの保存を追加する。
+build-image:
+  extends: .builder
+  stage: build
+  timeout: 5h
+  script:
+    - df -h . | tail -1
+    - |
+      if [ -c /dev/kvm ] && [ -w /dev/kvm ]; then
+        ACCEL=kvm; SSH_TIMEOUT=20m
+      else
+        ACCEL=tcg; SSH_TIMEOUT=90m
+        echo "WARNING: /dev/kvm が使えないため tcg（ソフトウェアエミュレーション）でビルドします。"
+      fi
+      echo "accelerator=$ACCEL ssh_timeout=$SSH_TIMEOUT cpus=$(nproc) mem=$(free -g | awk '/Mem:/{print $2}')GB"
+      export PKR_VAR_accelerator="$ACCEL" PKR_VAR_ssh_timeout="$SSH_TIMEOUT"
+    - packer init packer
+    - T0=$(date +%s)
+    - packer build -force packer
+    - echo "packer build 所要時間 $(( $(date +%s) - T0 )) 秒 (accelerator=${PKR_VAR_accelerator})"
+    - ls -lh output
+    - T1=$(date +%s)
+    - bash scripts/make-dist.sh
+    - echo "make-dist 所要時間 $(( $(date +%s) - T1 )) 秒"
+    - df -h . | tail -1
