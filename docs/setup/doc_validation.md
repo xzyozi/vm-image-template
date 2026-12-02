@@ -41,7 +41,7 @@ python .github/scripts/validate_docs.py docs/setup
 専用ワークフロー `.github/workflows/validate-docs.yml` が実行する。Mermaid 検証と同じ構成で、Python はジョブ内でのみ使用する。
 
 - 契機: `main` / `develop` への push とPRで、`docs/**/*.md`、ルートの `README.md`、検証スクリプト、ワークフロー自体が変更された場合。手動実行（`workflow_dispatch`）も可能。
-- `.github/workflows/ci.yml` の契約（`.github/ci.sh` または Makefile の `ci` ターゲット）は、プロジェクト固有の言語別チェックのために空けてある。ドキュメント検証は、この契約を使わない。
+- VM イメージのビルド用 CI（`.gitlab-ci.yml`）とは独立している。GitHub Actions はリポジトリを GitHub に置いた場合だけ動く。GitLab にコピーした案件では、上の「実行方法」のコマンドを手元で実行する。
 
 ## 検査項目
 

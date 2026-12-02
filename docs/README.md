@@ -6,12 +6,13 @@ ssot_scope: "document_governance"
 status: "approved"
 version: "1.0"
 created_at: "2026-10-02"
-updated_at: "2026-11-27"
-author: "[作成者 / チーム名]"
-owner: "[ドキュメント責任者 / チーム名]"
+updated_at: "2026-12-02"
+author: "プロジェクトチーム"
+owner: "プロジェクトチーム"
 purpose: "プロジェクト全体の文書分類、SSOT、メタデータ、ライフサイクル、参照規約を定義するため"
 related_documents:
   - "用語集（相対パス: ../CONTEXT.md）"
+  - "設計の考え方（相対パス: ./PRINCIPLES.md）"
   - "ADR-001 文書ガバナンスとSSOT（相対パス: ./adr/001-document-governance-and-ssot.md）"
   - "ADR記載ガイドライン（相対パス: ./adr/README.md）"
 ---
@@ -175,6 +176,8 @@ related_documents:
 | Issue記録  | `ISSUE`             | `issue_record`                 |      不要       | Issueの写し        |
 | 環境仕様   | `ENV`               | `environment_specification`    |      必須       | 環境・開発基盤仕様 |
 | 環境手順   | `SETUP`             | `environment_setup_procedure`  |      任意       | 環境構築手順       |
+| 設計原則   | `PRIN`              | `design_principles`            |      不要       | 設計の考え方       |
+| 運用方針   | `GUIDE`             | `directory_guide`              |      不要       | ディレクトリ運用   |
 | その他候補 | `REQ` / `AN` / `RV` | 対応する種別を追加             |  必要に応じる   | 必要時に登録       |
 
 #### 形式文書の命名
@@ -184,6 +187,8 @@ related_documents:
 ```
 
 例: `APP-BD-001_基本設計書.md`、`APP-DD-001_認証詳細設計書.md`
+
+このリポジトリの `PROJECT_PREFIX` は `VMT`（vm-image-template）とする。
 
 - `NUMBER`は同一プロジェクト・同一`TYPE_CODE`で重複させない。
 - `document_number`はファイル名と本文の文書番号に一致させる。
@@ -235,6 +240,7 @@ Issue記録では、`source_issue`と`snapshot_at`を設定し、元Issueを追�
 ## 9. 関連文書
 
 - [用語集](../CONTEXT.md)
+- [設計の考え方](PRINCIPLES.md)
 - [設計書テンプレート運用ガイド](design/TEMPLATE/README.md)
 - [ADR-001 文書ガバナンスとSSOT](adr/001-document-governance-and-ssot.md)
 - [ADR記載ガイドライン](adr/README.md)

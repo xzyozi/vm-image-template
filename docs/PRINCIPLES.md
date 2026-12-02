@@ -1,3 +1,19 @@
+---
+title: "設計の考え方"
+document_type: "design_principles"
+document_role: "rationale"
+ssot_scope: "decision_rationale"
+status: "approved"
+version: "1.0"
+created_at: "2026-12-02"
+updated_at: "2026-12-02"
+author: "プロジェクトチーム"
+owner: "プロジェクトチーム"
+purpose: "雛形の設計判断の理由と、考え方どうしがぶつかる場面での既定を示し、案件で判断に迷ったときの基準にするため"
+related_documents:
+  - "ドキュメントガバナンス（相対パス: ./README.md）"
+---
+
 # 設計の考え方
 
 この雛形の元になった案件（Vagrant + VirtualBox の環境を Packer + QEMU/KVM に移した VM 配布）から抜き出した考え方です。案件で判断に迷ったときの基準にします。
