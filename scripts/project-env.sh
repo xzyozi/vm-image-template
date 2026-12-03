@@ -14,6 +14,8 @@
 #        DIST_NAME          = <案件名>
 #        BUILDER_IMAGE      = <案件名>-builder:local
 #      ログインユーザー PKR_VAR_login_user は、無ければ rocky にする（形式を確認する）。
+#   5. 環境変数 EXTRA_CA_CERT（社内 CA の証明書 PEM のパス）があれば、中身を確認し、
+#      Packer 変数 extra_ca_cert（PKR_VAR_extra_ca_cert）にも同じパスを渡す。
 #   4. 認証情報らしい名前（PASSWORD、SECRET、TOKEN など）が project.env に書かれていたら止める。
 #
 # 使い方: . scripts/project-env.sh
@@ -72,6 +74,26 @@ load_project_env() {
     if [[ ! "$PKR_VAR_login_user" =~ ^[a-z_][a-z0-9_-]*$ ]]; then
         echo "ERROR: login_user（PKR_VAR_login_user）は英小文字・数字・_・- だけにしてください: $PKR_VAR_login_user" >&2
         return 1
+    fi
+
+    # 社内 CA（SSL 検査のあるプロキシの環境）。EXTRA_CA_CERT は、証明書（PEM）ファイルのパス。
+    # 環境変数か CI/CD 変数で渡す（環境ごとに違うため project.env には書かない）。Packer 変数 extra_ca_cert にも渡す。
+    # 秘密鍵が混ざっていたら、ビルダーや配布イメージへ入るのを防ぐため止める
+    if [[ -n "${EXTRA_CA_CERT:-}" ]]; then
+        if [[ ! -r "$EXTRA_CA_CERT" ]]; then
+            echo "ERROR: EXTRA_CA_CERT のファイルを読めません: $EXTRA_CA_CERT" >&2
+            return 1
+        fi
+        if ! grep -q 'BEGIN CERTIFICATE' "$EXTRA_CA_CERT"; then
+            echo "ERROR: EXTRA_CA_CERT は PEM 形式の証明書（BEGIN CERTIFICATE）ではありません: $EXTRA_CA_CERT" >&2
+            return 1
+        fi
+        if grep -q 'PRIVATE KEY' "$EXTRA_CA_CERT"; then
+            echo "ERROR: EXTRA_CA_CERT に秘密鍵が含まれています。証明書だけのファイルを指定してください: $EXTRA_CA_CERT" >&2
+            return 1
+        fi
+        export EXTRA_CA_CERT
+        export PKR_VAR_extra_ca_cert="${PKR_VAR_extra_ca_cert:-$EXTRA_CA_CERT}"
     fi
 
     export PROJECT_NAME

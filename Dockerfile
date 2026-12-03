@@ -9,8 +9,10 @@ FROM ubuntu:24.04
 # 空なら install-builder-deps.sh の既定値を使う
 ARG PACKER_VERSION=
 
-COPY scripts/install-builder-deps.sh /tmp/install-builder-deps.sh
+# .cache/extra-ca.crt（社内 CA の証明書）は、EXTRA_CA_CERT があるときだけ build.sh が置く。
+# ワイルドカードにしてあるのは、無いときに COPY が失敗しないようにするため
+COPY scripts/install-builder-deps.sh .cache/extra-ca.crt* /tmp/
 RUN PACKER_VERSION="${PACKER_VERSION}" bash /tmp/install-builder-deps.sh \
- && rm /tmp/install-builder-deps.sh
+ && rm -f /tmp/install-builder-deps.sh /tmp/extra-ca.crt
 
 WORKDIR /work

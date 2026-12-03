@@ -12,6 +12,9 @@
 #
 # 配布 VM の初期パスワードは CI/CD 変数 PKR_VAR_login_password（Masked）で渡す。ファイルには書かない。
 #
+# プロキシが SSL 検査をしている環境では、社内 CA の証明書（PEM）を CI/CD 変数 EXTRA_CA_CERT（Type: File）で渡す。
+# ビルダー（install-builder-deps.sh）とビルド用 VM（provision-base.sh）の信頼ストアに入る。配布 VM には残らない。
+#
 # 案件ごとの値は project.env に書く（scripts/project-env.sh が読み込む）。CI/CD 変数が先に
 # 設定されていれば、そちらが優先される。
 #

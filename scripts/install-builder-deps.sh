@@ -24,6 +24,17 @@ apt-get install -y -qq --no-install-recommends \
     ca-certificates curl unzip openssh-client
 rm -rf /var/lib/apt/lists/*
 
+# 社内 CA（SSL 検査のあるプロキシの環境）。ca-certificates を入れた後、HashiCorp などへ TLS で接続する前に入れる。
+#   CI           : 環境変数 EXTRA_CA_CERT（CI/CD 変数の File 型。PEM ファイルのパス）
+#   Docker ビルド: build.sh が .cache/extra-ca.crt に写し、Dockerfile が /tmp/extra-ca.crt に置く
+ca="${EXTRA_CA_CERT:-}"
+if [[ -z "$ca" && -f /tmp/extra-ca.crt ]]; then ca=/tmp/extra-ca.crt; fi
+if [[ -n "$ca" ]]; then
+    [[ -r "$ca" ]] || { echo "ERROR: EXTRA_CA_CERT のファイルを読めません: $ca" >&2; exit 1; }
+    install -m 0644 "$ca" /usr/local/share/ca-certificates/extra-ca.crt
+    update-ca-certificates
+fi
+
 # Packer 本体。公式の SHA256SUMS と照合してから展開する
 base="https://releases.hashicorp.com/packer/${PACKER_VERSION}"
 zip="packer_${PACKER_VERSION}_linux_amd64.zip"

@@ -83,7 +83,8 @@ if [[ $fail_required -eq 0 ]]; then
 else
     echo " 結果: 到達できない必須サイトがあります。"
     echo "   - プロキシが必要: CI/CD 変数 PROXY_URL（と任意で NO_PROXY_LIST）を設定してください。"
-    echo "   - 証明書エラー  : プロキシ/FW が TLS を検査しています。社内 CA の配布が必要です。"
+    echo "   - 証明書エラー  : プロキシ/FW が TLS を検査しています。社内 CA の証明書（PEM）を、環境変数 EXTRA_CA_CERT"
+    echo "                     （CI では File 型の CI/CD 変数）で渡してください。ビルダーとビルド用 VM に入ります。"
     echo "   - 内部ミラー    : 代替ミラーがある場合は packer 変数 base_image_url 等で差し替えます。"
 fi
 exit $fail_required
