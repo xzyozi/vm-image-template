@@ -1,2 +1,3 @@
+# TEMPLATE: ビルド用 VM のホスト名（案件名にする）。cleanup.sh はホスト名を戻さないため、配布 VM にも残る想定（未確認）
 instance-id: vm-build
 local-hostname: app-vm
