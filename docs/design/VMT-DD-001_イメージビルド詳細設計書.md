@@ -5,7 +5,7 @@ document_number: "VMT-DD-001"
 document_role: "normative"
 ssot_scope: "module_behavior"
 status: "draft"
-version: "1.2"
+version: "1.3"
 created_at: "2026-12-02"
 updated_at: "2026-12-03"
 author: "プロジェクトチーム"
@@ -28,7 +28,7 @@ related_documents:
 
 ### 1.1 モジュールの目的
 
-開発者または CI が、同じスクリプト群で Rocky Linux 8 + podman の qcow2 を作る。対象は [VMT-BD-001](./VMT-BD-001_基本設計書.md) の C-001〜C-007 で、ファイルは次のとおり。
+開発者または CI が、同じスクリプト群で Rocky Linux 8（ベースイメージとログインユーザーを変えれば、RHEL 系の別の版）+ podman の qcow2 を作る。対象は [VMT-BD-001](./VMT-BD-001_基本設計書.md) の C-001〜C-007 で、ファイルは次のとおり。
 
 - 入口: `build.sh`、`.gitlab-ci.yml`、`Dockerfile`
 - 準備・診断: `scripts/install-builder-deps.sh`、`scripts/proxy-env.sh`、`scripts/project-env.sh`、`scripts/hostdisk.sh`、`scripts/net-check.sh`
@@ -90,10 +90,11 @@ F-001 の冪等性が条件付きなのは、`build` と `dist` が毎回 `outpu
 - **Packer 変数**: ホストにある `PKR_VAR_*` をすべて同じ方法（`-e 変数名`）でコンテナへ引き継ぐ。CI と同じく、export するだけで既定値を上書きできる。
 - **案件の値**: 起動の最初に F-011 で `project.env` を読み込む。ビルダーのイメージ名（`BUILDER_IMAGE`）は案件名から決まる。`PROJECT_NAME`、`DIST_VM_MEMORY_MB`、`DIST_VM_CPUS` もコンテナへ引き継ぐ。`PACKER_VERSION` があれば、ビルダーを作るときの build-arg として渡す。
 - **初期パスワード**: `build` と `dist` は、環境変数 `PKR_VAR_login_password` が未設定なら、`docker build` の前に止まる（`dist` は `ALLOW_TEMPLATE_MARKERS=1` のときだけ省略できる）。`validate` は値を使わないため、未設定なら仮の値で実行する。値は `-e 変数名` で渡し、コマンドラインに出さない。
+- **社内 CA**: `EXTRA_CA_CERT`（ホスト側の証明書 PEM のパス）があれば、`docker build` の前に `.cache/extra-ca.crt` へ写す（Dockerfile が `/tmp/extra-ca.crt` に置き、F-002 が信頼ストアへ入れる）。実行時は、コンテナへ `-v ホスト側のパス:/run/extra-ca.crt:ro` で渡し、コンテナの中の `EXTRA_CA_CERT` と `PKR_VAR_extra_ca_cert` を `/run/extra-ca.crt` に差し替える。無いときは、前回の `.cache/extra-ca.crt` を消す。
 
 #### 機能契約（機能ID: F-002）
 
-- **機能概要**: Ubuntu / Debian 系のビルダーに `qemu-system-x86`、`qemu-utils`、`xorriso`、`zip`、`ca-certificates`、`curl`、`unzip`、`openssh-client` を導入し、Packer を公式の `SHA256SUMS` と照合してから展開する。
+- **機能概要**: Ubuntu / Debian 系のビルダーに `qemu-system-x86`、`qemu-utils`、`xorriso`、`zip`、`ca-certificates`、`curl`、`unzip`、`openssh-client` を導入し、社内 CA の証明書（環境変数 `EXTRA_CA_CERT` のパス、無ければ `/tmp/extra-ca.crt`）があれば、`ca-certificates` の導入の後、HashiCorp へ接続する前に、信頼ストアへ入れる。そのあと Packer を公式の `SHA256SUMS` と照合してから展開する。
 - **事前条件**: root 権限。プロキシは呼び出し側で export 済み。
 - **事後条件**: `packer version` が成功する。
 - **失敗**: `set -eu` により、導入の失敗やチェックサムの不一致で非 0 終了する。
@@ -127,7 +128,7 @@ F-001 の冪等性が条件付きなのは、`build` と `dist` が毎回 `outpu
 
 #### 機能契約（機能ID: F-006）
 
-- **機能概要**: Rocky 公式の GenericCloud qcow2 を `disk_image` 方式で起動し、cloud-init の NoCloud seed（ラベル `cidata`）で SSH 用のパスワードを入れ、プロビジョニングを順に実行する。最後に `manifest.json` を出す。
+- **機能概要**: Rocky 公式の GenericCloud qcow2 を `disk_image` 方式で起動し、cloud-init の NoCloud seed（ラベル `cidata`）で、ログインユーザー（`login_user`）の SSH 用のパスワードを入れ（`user-data` は `user-data.tpl` を `templatefile` で展開して作り、`meta-data` はそのまま置く）、プロビジョニングを順に実行する。最後に `manifest.json` を出す。
 - **プロビジョニングの順序**:
   1. `cloud-init status --wait`（ユーザー作成と growpart の完了待ち。失敗しても続行）
   2. F-007
@@ -145,6 +146,7 @@ F-001 の冪等性が条件付きなのは、`build` と `dist` が毎回 `outpu
   3. コンテナネットワークを作る（既にあれば飛ばす）。
 - **プロキシ**: `PROVISION_PROXY_URL` があれば環境変数に入れ、`/etc/dnf/dnf.conf` に `proxy=` を足す（`dnf` は環境変数のプロキシを見ないため）。この行は F-009 で消す。
 - **再試行**: `dnf install podman` は 3 回まで、10 秒間隔。
+- **社内 CA**: 環境変数 `EXTRA_CA_B64`（証明書 PEM を base64 の 1 行にした値。Packer 変数 `extra_ca_cert` のファイルから作る）があれば、最初に（`dnf` の前に）デコードして `/etc/pki/ca-trust/source/anchors/extra-ca.crt` に置き、`update-ca-trust extract` で信頼ストアへ入れる。PEM でなければ、置いたファイルを消して止まる。空なら何もしない。この証明書は F-009 が消す。
 
 #### 機能契約（機能ID: F-008）
 
@@ -159,14 +161,15 @@ F-001 の冪等性が条件付きなのは、`build` と `dist` が毎回 `outpu
 | 順   | 処理                                                                                                                | 理由                                                      |
 | :--- | :------------------------------------------------------------------------------------------------------------------ | :-------------------------------------------------------- |
 | 1    | `/etc/environment` のプロキシ行、`/etc/profile.d/proxy.sh`、`dnf.conf` の `proxy` 行、podman の drop-in を削除      | ビルド環境のプロキシを配布先へ持ち込まない                |
+| 1b   | 社内 CA（`extra-ca.crt`）があれば削除し、`update-ca-trust extract` を実行する | 配布先の VM が、ビルドした側の CA を信頼しないようにする |
 | 2    | シェル履歴、`dnf` のキャッシュ、ローテート済みログを削除し、`messages` と `secure` を空にし、journal を縮める       | 配布物を小さくし、ビルド時の記録を残さない                |
-| 3    | `rocky` のパスワードを `VM_LOGIN_PASSWORD` にし、`sshd_config.d/00-password-auth.conf` でパスワード認証を有効にする | VirtualBox では cloud-init で鍵やパスワードを注入できない |
+| 3    | `login_user`（`VM_LOGIN_USER`）のパスワードを `VM_LOGIN_PASSWORD` にし、`sshd_config.d/00-password-auth.conf` でパスワード認証を有効にする | VirtualBox では cloud-init で鍵やパスワードを注入できない |
 | 4    | `authorized_keys` と SSH ホスト鍵を削除する                                                                         | 配布先の起動時にホスト鍵を作り直させる                    |
 | 5    | cloud-init の状態を消し、`/etc/cloud/cloud-init.disabled` を作る                                                    | データソースの探索で起動が遅くなるのを防ぐ                |
 | 6    | `/etc/machine-id` を空にする                                                                                        | 配布先の初回起動で作り直させる                            |
 | 7    | `fstrim`。使えなければ空き領域をゼロで埋めて消す                                                                    | qcow2 の圧縮効率を上げる                                  |
 
-- **事前条件**: `VM_LOGIN_PASSWORD` が空でない（空なら非 0 終了）。
+- **事前条件**: `VM_LOGIN_USER` が英小文字・数字・`_`・`-` だけで（パスやコマンドに使うため）、そのユーザーがベースイメージにいる。`VM_LOGIN_PASSWORD` が空でない。どれかが満たされなければ、非 0 で終了する（ユーザーがいなければ、`login_user` をベースイメージの標準ユーザーに合わせるよう案内する）。
 - **未確認事項**: Rocky 8 の `sshd_config` が `sshd_config.d/` を読み込むかは実機で確認していない（[VMT-TEST-001](../test/VMT-TEST-001_雛形検証計画・結果報告書.md) の TC-011）。
 
 #### 機能契約（機能ID: F-010）
@@ -181,9 +184,11 @@ F-001 の冪等性が条件付きなのは、`build` と `dist` が毎回 `outpu
   1. 環境変数が（空でなく）先に設定されていれば、`project.env` の値より優先する。CI/CD 変数や、`PKR_VAR_cpus=8 ./build.sh build` のような手元の指定で、上書きするため。
   2. `project.env` の値は export する。`PKR_VAR_*` は、そのまま Packer に届く。
   3. 案件名（`PROJECT_NAME`）から、次の既定値を導く。個別に指定されていればそちらを使う。`PKR_VAR_image_name` は `<案件名>-base.qcow2`、`DIST_NAME` は `<案件名>`、`BUILDER_IMAGE` は `<案件名>-builder:local`。
+  4. ログインユーザー `PKR_VAR_login_user` は、無ければ `rocky` にする。英小文字・数字・`_`・`-` だけで、先頭は英小文字か `_` でなければならない（`cleanup.sh` でパスやコマンドに使うため）。
+  5. 環境変数 `EXTRA_CA_CERT`（社内 CA の証明書 PEM のパス）があれば、読めること、`BEGIN CERTIFICATE` があること、`PRIVATE KEY` が無いことを確認し、Packer 変数 `extra_ca_cert`（`PKR_VAR_extra_ca_cert`）にも同じパスを渡す（`PKR_VAR_extra_ca_cert` が先に指定されていれば、それを使う）。
 - **事前条件**: `project.env` がある（既定はリポジトリ直下。`PROJECT_ENV_FILE` で変えられる）。改行は LF。`PROJECT_NAME` があり、英小文字・数字・`.`・`_`・`-` だけで、先頭は英小文字か数字（Docker のイメージ名にも使うため）。
 - **事後条件**: 上の変数が export されている。呼び出し元の `set -a` の状態は変えない。
-- **失敗**: 次のとき、理由を標準エラーに出して 1 を返す（`set -e` の呼び出し元は、そこで止まる）。ファイルが無い、CRLF 改行、`PROJECT_NAME` が無い・不正、認証情報らしい名前（`PASSWORD`、`PASSWD`、`SECRET`、`TOKEN`、`ACCESS_KEY`、`PRIVATE_KEY` を含む名前）が書かれている。
+- **失敗**: 次のとき、理由を標準エラーに出して 1 を返す（`set -e` の呼び出し元は、そこで止まる）。ファイルが無い、CRLF 改行、`PROJECT_NAME` が無い・不正、`login_user` が不正、`EXTRA_CA_CERT` が読めない・PEM でない・秘密鍵入り、認証情報らしい名前（`PASSWORD`、`PASSWD`、`SECRET`、`TOKEN`、`ACCESS_KEY`、`PRIVATE_KEY` を含む名前）が書かれている。
 
 ### 2.3 入力 DTO スキーマ・パラメータ仕様
 
@@ -204,6 +209,7 @@ F-001 の冪等性が条件付きなのは、`build` と `dist` が毎回 `outpu
 | `PROJECT_NAME`            | 文字列   | 必須（`project.env`） | なし | 案件名。英小文字・数字・`.`・`_`・`-` だけ（F-011） |
 | `DIST_VM_MEMORY_MB` / `DIST_VM_CPUS` | 整数 | `dist` で必須（`project.env`） | なし | 配布 VM の資源。`check-project.sh` が `vm.ps1`・README.txt と突き合わせる |
 | `PROJECT_ENV_FILE`        | パス     | 任意 | リポジトリ直下の `project.env` | 読み込むファイル（F-011） |
+| `EXTRA_CA_CERT`           | パス     | 任意 | なし | 社内 CA の証明書（PEM）のパス。SSL 検査のある環境で、ビルダーとビルド用 VM に入れる。`project.env` には書かない（F-001、F-002、F-011） |
 | `S3_BUCKET` / `S3_PREFIX` | 文字列   | F-010 で必須 | なし                  | 取得元                                                    |
 | `AWS_REGION`              | 文字列   |     任意     | `ap-northeast-1`      | 取得元のリージョン                                        |
 | `AWS_PROFILE`             | 文字列   |     任意     | 空                    | ローカルの認証プロファイル                                |
@@ -226,6 +232,8 @@ F-001 の冪等性が条件付きなのは、`build` と `dist` が毎回 `outpu
 | `locale`              | 文字列   | `ja_JP.UTF-8` | F-007 へ `LOCALE` として渡す。案件では `project.env` の `PKR_VAR_locale` で上書きする |
 | `network_name`        | 文字列   | `app_net` | F-007 と F-008 へ `NETWORK_NAME` として渡す。案件では `project.env` の `PKR_VAR_network_name` で上書きする |
 | `login_password`      | 文字列   | なし（必須） | sensitive。既定値を置かない。環境変数 `PKR_VAR_login_password` で渡し、F-009 へ `VM_LOGIN_PASSWORD` として渡す。未設定のビルドは Packer が止まる |
+| `login_user`          | 文字列   | `rocky` | ベースイメージの標準ユーザー。cloud-init の `user-data`、ビルド中の SSH 接続、F-009 へ `VM_LOGIN_USER` として渡す。案件では `project.env` の `PKR_VAR_login_user` で上書きする |
+| `extra_ca_cert`       | パス     | 空 | 社内 CA の証明書（PEM）のパス。空なら何もしない。あれば `base64encode(file(...))` で 1 行にして、F-007 へ `EXTRA_CA_B64` として渡す（F-001 が、コンテナ内のパスを入れる） |
 | `output_directory`    | パス     | `output`                              | 出力先                                                               |
 | `image_name`          | 文字列   | `app-vm-base.qcow2` | 出力ファイル名。`build.sh` と CI は、案件名から `<案件名>-base.qcow2` を渡す（F-011）。この既定値は、それを使わずに packer を直接実行したときだけ使われる |
 
@@ -239,6 +247,8 @@ F-001 の冪等性が条件付きなのは、`build` と `dist` が毎回 `outpu
 | `LOCALE`              | F-007        | `ja_JP.UTF-8`         | Packer 変数 `locale` から渡す        |
 | `NETWORK_NAME`        | F-007、F-008 | `app_net`             | Packer 変数 `network_name` から渡す  |
 | `VM_LOGIN_PASSWORD`   | F-009        | なし（必須）          | `login_password` から渡す            |
+| `VM_LOGIN_USER`       | F-009        | なし（必須）          | Packer 変数 `login_user` から渡す     |
+| `EXTRA_CA_B64`        | F-007        | 空                    | 社内 CA の証明書 PEM を base64 の 1 行にした値（Packer 変数 `extra_ca_cert` から渡す） |
 
 ### 2.4 出力 DTO スキーマ・戻り値仕様
 
@@ -278,7 +288,7 @@ sequenceDiagram
     Build->>Docker: docker run（--device /dev/kvm）
     Docker->>Packer: packer init と packer build -force
     Packer->>VM: ベース qcow2 と cidata seed で起動
-    Packer->>VM: SSH 接続（rocky / ビルド用パスワード）
+    Packer->>VM: SSH 接続（login_user / ビルド用パスワード）
     Packer->>VM: cloud-init の完了待ち
     Packer->>VM: provision-base.sh
     opt アプリフェーズを有効にした場合
@@ -324,7 +334,7 @@ CI の `build-image` は、ビルダーコンテナを使わずにジョブコ�
 | プロキシ名を解決できない    | F-005    | `curl` exit 5                      |   手動    | プロキシのホスト名を確認する                             | 変更なし                 |
 | DNS 解決失敗                | F-005    | `curl` exit 6                      |   手動    | プロキシが必要か確認する                                 | 変更なし                 |
 | 接続できない・タイムアウト  | F-005    | `curl` exit 7、28                  |   手動    | FW の許可、または `PROXY_URL` を設定する                 | 変更なし                 |
-| TLS 証明書エラー            | F-005    | `curl` exit 35、51、58、60、77、83 |   手動    | SSL 検査の有無を確認する。社内 CA の導入は雛形では未対応 | 変更なし                 |
+| TLS 証明書エラー            | F-005    | `curl` exit 35、51、58、60、77、83 |   手動    | SSL 検査の有無を確認する。社内 CA の証明書（PEM）を、環境変数 `EXTRA_CA_CERT` で渡す | 変更なし                 |
 | 接続が切断された            | F-005    | `curl` exit 56                     |   手動    | プロキシが拒否していないか確認する                       | 変更なし                 |
 | Packer のチェックサム不一致 | F-002    | `sha256sum -c` の失敗              |   手動    | `PACKER_VERSION` と取得元を確認する                      | 導入しない               |
 | ベースイメージの不一致      | F-006    | `iso_checksum` の照合失敗          |   手動    | URL とチェックサムを両方確認する                         | 出力なし                 |
@@ -334,6 +344,8 @@ CI の `build-image` は、ビルダーコンテナを使わずにジョブコ�
 | 初期パスワード未設定        | F-009    | `VM_LOGIN_PASSWORD` が空           |   なし    | Packer 変数 `login_password` を設定する                  | 出力なし                 |
 | 初期パスワードが渡されていない | F-001 | `build`・`dist` で `PKR_VAR_login_password` が空 | なし | 環境変数（CI では CI/CD 変数）で渡す。ファイルには書かない | 何も作らない |
 | 案件設定の不備 | F-011 | `project.env` が無い、CRLF 改行、`PROJECT_NAME` が無い・不正、認証情報らしい名前がある | なし | 表示された理由に従って `project.env` を直す | 何も作らない |
+| ログインユーザーが不正・存在しない | F-011、F-009 | `login_user` が形式に合わない、またはベースイメージにそのユーザーがいない | なし | `PKR_VAR_login_user` を、ベースイメージの標準ユーザーに合わせる | 何も作らない / 出力なし |
+| 社内 CA の証明書が不正 | F-011、F-007 | `EXTRA_CA_CERT` が読めない・PEM でない・秘密鍵入り。VM 内で base64 を戻した結果が PEM でない | なし | 証明書だけの PEM ファイルを指定する | 何も作らない / 出力なし |
 | S3 の取得失敗               | F-010    | `aws` の非 0 終了                  |   手動    | 認証（`AWS_PROFILE` または CI/CD 変数）とパスを確認する  | 取得済みのファイルは残る |
 
 ---
@@ -356,6 +368,10 @@ CI の `build-image` は、ビルダーコンテナを使わずにジョブコ�
 | TR-010 | F-011 | `project.env` の値が export され、環境変数が優先され、案件名から既定値が導かれる。不正な `project.env`（案件名なし・大文字・CRLF・認証情報らしい名前）では止まる | 正常 / 異常 | TC-021 |
 | TR-011 | F-001 | ホストの `PKR_VAR_*` と案件の値（`PROJECT_NAME` など）が、コンテナへ引き継がれる（値はコマンドラインに出ない）。`PACKER_VERSION` は build-arg で渡る | 正常 | TC-022 |
 | TR-012 | F-001 | `build`・`dist` は、`PKR_VAR_login_password` が未設定なら、`docker` を呼ぶ前に止まる。`validate` は仮の値で通る | 異常 / 正常 | TC-026 |
+| TR-013 | F-011、F-009 | `login_user` の既定は `rocky`。環境変数と `project.env` で変えられる。不正な名前（大文字、パスを含む、記号）は止まる。F-009 は、いないユーザーなら止まり、いれば、そのユーザーにパスワードを設定する | 正常 / 異常 | TC-030 |
+| TR-014 | F-011、F-001 | `EXTRA_CA_CERT` は、読めない・PEM でない・秘密鍵入りなら止まる。正しければ Packer 変数に渡り、`build.sh` がコンテナへ読み取り専用で渡す（コンテナ内のパスに差し替える）。無いときは前回の証明書が残らない | 正常 / 異常 | TC-032 |
+| TR-015 | F-002、F-007、F-009 | 社内 CA は、ビルダーでは HashiCorp への接続の前に、ビルド用 VM では `dnf` の前に入り、配布前に消える。PEM でなければ止まる | 正常 / 異常 | TC-033 |
+| TR-016 | F-006 | `packer validate` と `build` が、`user-data` の `templatefile`（`cd_content`）と `extra_ca_cert` の `locals` で通る。SSL 検査のある環境でビルドが通る | 正常 | TC-034、TC-035 |
 
 ### 5.2 適用する品質ゲート
 
@@ -387,3 +403,4 @@ CI の `build-image` は、ビルダーコンテナを使わずにジョブコ�
 | Rev.1.0 | 2026-12-02 | プロジェクトチーム | 新規作成（初版制定）。実装から振る舞いを起こした |
 | Rev.1.1 | 2026-12-03 | プロジェクトチーム | Packer 変数の引き継ぎ（#4）、VM 内の設定値の受け渡し（#5）、ベースイメージの確認先の追従（#7）を反映 |
 | Rev.1.2 | 2026-12-03 | プロジェクトチーム | `project.env` の読み込み（F-011）、`build.sh` の初期パスワード確認、`login_password` の既定値の廃止を反映（#3） |
+| Rev.1.3 | 2026-12-03 | プロジェクトチーム | `login_user`（F-006、F-009、F-011）と、社内 CA（F-001、F-002、F-007、F-009、F-011）を反映（#8、#10） |

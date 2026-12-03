@@ -91,13 +91,36 @@ variable "network_name" {
   description = "podman のコンテナネットワーク名。基盤とアプリの両フェーズで同じ値を使う"
 }
 
-# 配布イメージの rocky ユーザーの初期パスワード。認証情報なので、既定値を置かず、ファイルにも書かない。
+# 配布 VM に SSH でログインするユーザー。ベースイメージの標準ユーザーに合わせる
+# （Rocky Linux は rocky、AlmaLinux は almalinux）。ベース OS を変えるときは、案件では project.env の
+# PKR_VAR_login_user で上書きする。dist-src/vm.ps1 の ssh の接続表示と dist-src/README.txt にも同じ名前を書く
+variable "login_user" {
+  type        = string
+  default     = "rocky"
+  description = "配布 VM の SSH ログインユーザー。cloud-init、ビルド中の SSH 接続、cleanup.sh で使う"
+}
+
+# 配布イメージの初期パスワード（login_user のパスワード）。認証情報なので、既定値を置かず、ファイルにも書かない。
 # 環境変数 PKR_VAR_login_password（CI/CD 変数、または手元の export）で渡す。未設定のビルドは Packer が止まる。
 # 利用者向けの dist-src/README.txt には、同じ値を make-dist.sh が配布物を作るときに差し込む
 variable "login_password" {
   type        = string
   sensitive   = true
   description = "VirtualBox には cloud-init のデータソースが無いため、イメージに焼き込む。配布先で変更する前提"
+}
+
+# 社内 CA（SSL 検査のあるプロキシの環境）の証明書。PEM ファイルのパス。空なら何もしない。
+# build.sh と CI は、環境変数 EXTRA_CA_CERT のファイルを、この変数（PKR_VAR_extra_ca_cert）に渡す（scripts/project-env.sh）。
+# 証明書はビルド用 VM の信頼ストアに入れ（provision-base.sh）、配布する前に消す（cleanup.sh）
+variable "extra_ca_cert" {
+  type        = string
+  default     = ""
+  description = "社内 CA の証明書（PEM）のパス。ビルド用 VM の dnf と podman が証明書エラーにならないようにする"
+}
+
+locals {
+  # PEM は複数行なので、base64 の 1 行にして環境変数で渡す（改行を含む値を、シェルの引数に載せないため）
+  extra_ca_b64 = var.extra_ca_cert == "" ? "" : base64encode(file(var.extra_ca_cert))
 }
 
 variable "output_directory" {
@@ -133,13 +156,17 @@ source "qemu" "rocky8" {
   disk_interface = "virtio"
   disk_discard   = "unmap"
 
-  # cloud-init NoCloud seed（ラベル cidata の ISO として接続される）
-  cd_files = ["${path.root}/cloud-init/user-data", "${path.root}/cloud-init/meta-data"]
+  # cloud-init NoCloud seed（ラベル cidata の ISO として接続される）。
+  # user-data は、ユーザー名（login_user）を渡すため templatefile で作る（cd_content）。meta-data はそのまま置く
+  cd_files = ["${path.root}/cloud-init/meta-data"]
+  cd_content = {
+    "user-data" = templatefile("${path.root}/cloud-init/user-data.tpl", { login_user = var.login_user })
+  }
   cd_label = "cidata"
 
   # ビルド中だけ使う一時パスワード（cleanup.sh が login_password に置き換える）
   communicator = "ssh"
-  ssh_username = "rocky"
+  ssh_username = var.login_user
   ssh_password = "packer-build"
   ssh_timeout  = var.ssh_timeout
 
@@ -166,6 +193,7 @@ build {
       "TIMEZONE=${var.timezone}",
       "LOCALE=${var.locale}",
       "NETWORK_NAME=${var.network_name}",
+      "EXTRA_CA_B64=${local.extra_ca_b64}",
     ]
     scripts = ["${path.root}/../scripts/provision-base.sh"]
   }
@@ -175,7 +203,7 @@ build {
   #                          ② VM の /mnt/shared_files に upload ③ provision-app.sh を実行
   #
   # provisioner "shell" {
-  #   inline = ["sudo mkdir -p /mnt/shared_files && sudo chown rocky /mnt/shared_files"]
+  #   inline = ["sudo mkdir -p /mnt/shared_files && sudo chown ${var.login_user} /mnt/shared_files"]
   # }
   #
   # provisioner "file" {
@@ -198,7 +226,7 @@ build {
   # ---- 配布用クリーンアップ ----
   provisioner "shell" {
     execute_command  = "{{ .Vars }} sudo -E bash -eu '{{ .Path }}'"
-    environment_vars = ["VM_LOGIN_PASSWORD=${var.login_password}"]
+    environment_vars = ["VM_LOGIN_USER=${var.login_user}", "VM_LOGIN_PASSWORD=${var.login_password}"]
     scripts          = ["${path.root}/../scripts/cleanup.sh"]
   }
 

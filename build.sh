@@ -18,6 +18,7 @@
 #   PACKER_LOG   : 1 で Packer の詳細ログ
 #   PKR_VAR_*    : Packer 変数の上書き（例: PKR_VAR_cpus=8）。すべてコンテナへ引き継ぐ
 #   PKR_VAR_login_password : 配布 VM の初期パスワード（build と dist で必須。ファイルには書かない）
+#   EXTRA_CA_CERT : 社内 CA の証明書（PEM）のパス。SSL 検査のあるプロキシの環境で、ビルダーとビルド用 VM に入れる
 #
 # 例:
 #   export PKR_VAR_login_password='...'
@@ -31,6 +32,19 @@ cd "$(dirname "$0")"
 # 案件ごとの値（project.env）を読み込む。PKR_VAR_* は export され、下で Packer のコンテナへ引き継ぐ。
 # ビルダーのイメージ名（BUILDER_IMAGE）は案件名から決まる（同じホストで複数の案件を扱えるように）。
 . scripts/project-env.sh
+
+# 社内 CA（SSL 検査のあるプロキシの環境）。EXTRA_CA_CERT は、ホスト側の証明書（PEM）ファイルのパス
+# （中身は project-env.sh が確認済み）。ビルダーを作るときは .cache/extra-ca.crt に写して Dockerfile から入れ、
+# 実行するときはコンテナへ読み取り専用で渡す。コンテナの中では、EXTRA_CA_CERT と PKR_VAR_extra_ca_cert を、
+# コンテナ内のパスに差し替える。無いときは、前回の証明書が残らないよう消す
+HOST_CA=""
+mkdir -p .cache
+rm -f .cache/extra-ca.crt
+if [[ -n "${EXTRA_CA_CERT:-}" ]]; then
+    HOST_CA="$EXTRA_CA_CERT"
+    cp "$HOST_CA" .cache/extra-ca.crt
+    export EXTRA_CA_CERT=/run/extra-ca.crt PKR_VAR_extra_ca_cert=/run/extra-ca.crt
+fi
 
 . scripts/hostdisk.sh    # 実ディスク残量の確認（WSL では C: を見る）
 . scripts/proxy-env.sh   # PROXY_URL / NO_PROXY_LIST を実行環境の変数から解決
@@ -73,6 +87,7 @@ RUN=(docker run --rm
 # Packer 変数（PKR_VAR_*）はホストにあるものをすべて引き継ぐ。CI と同じく、export するだけで
 # packer/rocky8.pkr.hcl の既定値を上書きできるようにするため（例: PKR_VAR_login_password）
 while IFS= read -r v; do RUN+=(-e "$v"); done < <(compgen -e | grep '^PKR_VAR_')
+if [[ -n "$HOST_CA" ]]; then RUN+=(-v "$HOST_CA:/run/extra-ca.crt:ro" -e EXTRA_CA_CERT); fi
 
 # コンテナ内は root で動くため、作ったファイルの所有者をホストのユーザーに戻す
 chown_cmd() { echo "chown -R $(id -u):$(id -g) $* 2>/dev/null || true"; }

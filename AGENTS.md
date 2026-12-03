@@ -21,7 +21,7 @@
 
 1. `grep -rn "TEMPLATE:" --exclude-dir=.git --exclude='*.md' .` で変更箇所を一覧する。
 2. ユーザーに確認する: 案件名、VM の資源、転送するポート、導入するアプリと入力ファイルの取得元、配布先の利用者（LAN 公開の有無）、初期パスワードの渡し方（CI/CD 変数か手元の export）。
-3. まず `project.env` に案件名と配布 VM の資源を書く。次に、各 `TEMPLATE:` 箇所を埋め、決めた箇所のマーカーを消す。ビルド用 VM の資源やベースイメージなどの既定値を変えるときは、`packer/rocky8.pkr.hcl` を書き換えず、`project.env` の `PKR_VAR_*` で上書きする。
+3. まず `project.env` に案件名と配布 VM の資源を書く。次に、各 `TEMPLATE:` 箇所を埋め、決めた箇所のマーカーを消す。ビルド用 VM の資源やベースイメージなどの既定値を変えるときは、`packer/rocky8.pkr.hcl` を書き換えず、`project.env` の `PKR_VAR_*` で上書きする（ベース OS を変えるなら、URL・チェックサム・`PKR_VAR_login_user` の 3 つ）。SSL 検査のある環境では、社内 CA の証明書（PEM）のパスを `EXTRA_CA_CERT` で渡す。
 4. `bash scripts/check-project.sh` で、`project.env` と `vm.ps1`・`README.txt`・`meta-data` の値が一致しているか確認する。
 5. `provision-app.sh` を実装し、`packer/rocky8.pkr.hcl` のアプリ用 provisioner のコメントを外す。
 6. `docs/PRINCIPLES.md` の「ぶつかる所」で選んだ方針を、`README.md` の「案件固有の判断」に1行ずつ記録する。

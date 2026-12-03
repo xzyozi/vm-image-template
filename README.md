@@ -30,10 +30,11 @@ export PKR_VAR_login_password='...'   # 配布 VM の初期パスワード（bui
 | 書く場所 | 値 |
 |---|---|
 | `project.env` | 案件名（`PROJECT_NAME`）、配布 VM の資源（`DIST_VM_MEMORY_MB`、`DIST_VM_CPUS`）、既定値を変えたい Packer 変数（`PKR_VAR_名前=値`）、`PACKER_VERSION` |
-| 環境変数・CI/CD 変数 | 初期パスワード（`PKR_VAR_login_password`）、プロキシ（`PROXY_URL`） |
+| 環境変数・CI/CD 変数 | 初期パスワード（`PKR_VAR_login_password`）、プロキシ（`PROXY_URL`）、社内 CA の証明書（`EXTRA_CA_CERT`。SSL 検査のある環境だけ） |
 
 - 環境変数が先に設定されていれば、`project.env` の値より優先されます（例: `PKR_VAR_cpus=8 ./build.sh build`）。
 - 認証情報らしい名前（`PASSWORD`、`SECRET`、`TOKEN` など）を `project.env` に書くと、読み込み時に止まります。
+- ログインユーザー（`PKR_VAR_login_user`。既定は `rocky`）は、ベースイメージの標準ユーザーに合わせます。`dist-src/vm.ps1` の `ssh` の接続表示（`ユーザー名@{0}`）と、`dist-src/README.txt` の「ユーザー:」にも同じ名前を書きます。食い違うと `make-dist.sh` が止まります。
 - 案件名は `dist-src/vm.ps1` の `$VmName` と `packer/cloud-init/meta-data` にも、配布 VM の資源は `vm.ps1` と `dist-src/README.txt` にも書きます。ポートは `vm.ps1` の `$PortDefs` を正本にし、`README.txt` のポート表に同じ値を書きます。食い違うと `make-dist.sh` が止まります。`bash scripts/check-project.sh` で、単独でも確認できます。
 - 初期パスワードは、`dist-src/README.txt` に目印 `@@LOGIN_PASSWORD@@` を書いておきます。`make-dist.sh` が、配布物を作るときに `PKR_VAR_login_password` の値へ置き換えます。イメージに焼き込んだ値と同じ値を渡してください（一致かどうかは確認できません）。
 
@@ -54,6 +55,8 @@ export PKR_VAR_login_password='...'   # 配布 VM の初期パスワード（bui
 
 ビルド用 VM の資源、ベースイメージ、タイムゾーンなどの既定値を変えるときは、`packer/rocky8.pkr.hcl` を書き換えず、`project.env` の `PKR_VAR_*` で上書きします。
 
+ベース OS を RHEL 系の別の版（Rocky 9、AlmaLinux など）に変えるときは、`project.env` の `PKR_VAR_base_image_url`、`PKR_VAR_base_image_checksum`、`PKR_VAR_login_user` の 3 つを変えます。`scripts/net-check.sh` の `CHECKS`（ミラーの確認先）も合わせてください。Rocky 9 と AlmaLinux での実ビルドは、未確認です。RHEL 系以外（Ubuntu など）は、対象外です。
+
 ## 構成
 
 ```
@@ -62,7 +65,7 @@ Dockerfile                      ローカル用ビルダー（中身は install-
 build.sh                        ローカルの入口（Docker 経由で packer / make-dist を実行）
 .gitlab-ci.yml                  CI（net-check / kvm-check / build-image）
 packer/rocky8.pkr.hcl           VM 定義
-packer/cloud-init/              ビルド用 SSH 接続のための seed
+packer/cloud-init/              ビルド用 SSH 接続のための seed（user-data.tpl は login_user を埋め込む）
 scripts/install-builder-deps.sh ビルダーへの導入（Dockerfile と CI で共通。Packer はチェックサム照合）
 scripts/proxy-env.sh            プロキシを実行環境から拾う
 scripts/project-env.sh          project.env を読み込む（build.sh・CI・make-dist.sh などが共通で使う）
@@ -107,7 +110,7 @@ CONTEXT.md                      用語集
 
 - Packer の `shell` provisioner で `execute_command` を指定する場合、`{{ .Vars }}` を含めないと `environment_vars`（プロキシ設定など）が渡りません。
 - Rocky 8 の cloud image は更新されません（2024-05 版が最新）。起動後に `dnf` でパッケージを更新します。
-- プロキシが SSL 検査をしている環境では、社内 CA をビルダーと VM に入れる必要があります（雛形では未対応）。
+- プロキシが SSL 検査をしている環境では、社内 CA の証明書（PEM）のパスを、環境変数 `EXTRA_CA_CERT`（CI では File 型の CI/CD 変数）で渡します。ビルダーとビルド用 VM の信頼ストアに入り、配布 VM には残りません。証明書だけのファイルにしてください（秘密鍵が入っていると止まります）。実際の SSL 検査の環境での確認は、未実施です。
 
 ## 案件固有の判断
 

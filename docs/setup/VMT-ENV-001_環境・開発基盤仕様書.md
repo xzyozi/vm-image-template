@@ -5,7 +5,7 @@ document_number: "VMT-ENV-001"
 document_role: "normative"
 ssot_scope: "environment"
 status: "draft"
-version: "1.3"
+version: "1.4"
 created_at: "2026-12-02"
 updated_at: "2026-12-03"
 author: "プロジェクトチーム"
@@ -39,6 +39,7 @@ related_documents:
   - 利用者 PC: Windows、VirtualBox 7.x。配布 VM の既定はメモリ 4096MB、CPU 2。
 - **互換性・契約・規制**:
   - Rocky Linux 8 の cloud image は 2024-05 版（8.10）が最新で、これ以降は更新されない。
+  - ベース OS は、RHEL 系の別の版（Rocky 9、AlmaLinux など）に変えられる。変えるのは `PKR_VAR_base_image_url`・`PKR_VAR_base_image_checksum`・`PKR_VAR_login_user` の 3 つ（`net-check.sh` の `CHECKS` のミラーも合わせる）。Rocky 9 と AlmaLinux での実ビルドは未確認。RHEL 系以外（Ubuntu など）は対象外。Rocky 8 のセキュリティ更新は 2029 年 5 月までなので、それまでに移行できる。
   - VirtualBox には cloud-init のデータソースが無い。配布 VM のログイン情報はイメージに焼き込む。
   - 配布物のスクリプトは Windows PowerShell 5.1 と cmd.exe で動く必要がある（文字コードの規則は [VMT-DD-002](../design/VMT-DD-002_配布物生成詳細設計書.md)）。
 - **ネットワーク・アクセス制約**: ビルドには次の外部サイトへの接続が必要。プロキシが必要な環境では実行環境の変数で渡す。
@@ -52,7 +53,7 @@ related_documents:
 | mirrors.rockylinux.org          | ビルド用 VM 内の `dnf`                     | 必須 |
 | Docker Hub（registry・auth・CDN）| コンテナイメージの取得                    | 任意 |
 
-  正本は `scripts/net-check.sh` の `CHECKS`。プロキシが SSL 検査をしている環境では社内 CA が必要だが、雛形では対応していない。
+  正本は `scripts/net-check.sh` の `CHECKS`。プロキシが SSL 検査をしている環境では、社内 CA の証明書（PEM）を環境変数 `EXTRA_CA_CERT` で渡す（4.5）。ビルダーとビルド用 VM に入り、配布 VM には残らない。
 
 - **その他の制約**:
   - ディスクの空き: `build` に 10GB、`dist` に 6GB（基盤のみの目安）。WSL では Windows の C: の空きで判断する。
@@ -79,7 +80,7 @@ related_documents:
 | :------------------- | :---------------------------------------- | :-------------------------------------------------------------- |
 | ビルダーの OS        | Ubuntu 24.04                              | `Dockerfile` の `FROM`、`.gitlab-ci.yml` の `image`            |
 | シェル               | bash                                      | 各スクリプトの shebang                                          |
-| ゲスト OS            | Rocky Linux 8.10 GenericCloud（2024-05-28） | `packer/rocky8.pkr.hcl` の `base_image_url` と `base_image_checksum` |
+| ゲスト OS            | Rocky Linux 8.10 GenericCloud（2024-05-28）。別の版は URL・チェックサム・ログインユーザーで変える | `packer/rocky8.pkr.hcl` の `base_image_url`・`base_image_checksum`・`login_user`（案件では `project.env`） |
 | コンテナ実行環境     | podman（ゲスト OS の `dnf` で導入）       | 版は固定しない。基盤フェーズのログに出す                        |
 | 配布先のスクリプト   | Windows PowerShell 5.1 以降、cmd.exe      | `dist-src/`                                                    |
 | 文書の検証           | Python 3.9 以降（標準ライブラリのみ）     | `.github/scripts/validate_docs.py`。CI では 3.12               |
@@ -134,7 +135,7 @@ related_documents:
 | QG-004   | 図の検証             | `validate-mermaid.yml`（GitHub のみ）                                                 | Mermaid 図を含む文書を変えたとき            | 全図のレンダリングに成功                                    |
 | QG-005   | 実ビルド             | `./build.sh netcheck` → `./build.sh build` → `./build.sh dist`（`PKR_VAR_login_password` を設定しておく）、または CI `build-image` | VM 定義・プロビジョニング・`make-dist.sh` を変えたとき | 各コマンドが 0 で終わり、`dist/` に配布 zip がある |
 | QG-006   | 手動確認（配布物）   | [VMT-OP-002](../how-to/VMT-OP-002_配布VM操作手順書.md) の手順を VirtualBox の PC で行う | `dist-src/` か配布物の中身を変えたとき     | install → SSH ログイン → stop → start → remove（N で中止して VM が動いたまま、y で削除）がすべて期待どおり |
-| QG-007   | 案件設定の確認       | `bash scripts/check-project.sh`（雛形のままなら `ALLOW_TEMPLATE_MARKERS=1` を付ける）。`make-dist.sh` も、配布物を作る前に実行する | `project.env`、`dist-src/vm.ps1`、`dist-src/README.txt`、`packer/cloud-init/meta-data` を変えたとき | 終了コード 0（案件名・配布 VM の資源・ポートが、各ファイルと一致する） |
+| QG-007   | 案件設定の確認       | `bash scripts/check-project.sh`（雛形のままなら `ALLOW_TEMPLATE_MARKERS=1` を付ける）。`make-dist.sh` も、配布物を作る前に実行する | `project.env`、`dist-src/vm.ps1`、`dist-src/README.txt`、`packer/cloud-init/meta-data` を変えたとき | 終了コード 0（案件名・配布 VM の資源・ポート・ログインユーザーが、各ファイルと一致する） |
 
 QG-002 は、Windows PowerShell 5.1 でファイルをそのまま解析すると、BOM が無いため日本語を誤読してエラーになる。UTF-8 として読み込んでから解析するか、PowerShell 7（`pwsh`）を使う。
 
@@ -146,8 +147,10 @@ QG-002 は、Windows PowerShell 5.1 でファイルをそのまま解析する�
 | 案件ごとの値              | `project.env`（リポジトリ直下）                                | 案件名、配布 VM の資源、Packer 変数の上書き、`PACKER_VERSION`。環境変数が先に設定されていれば、そちらが優先される。認証情報は書かない（認証情報らしい名前は、読み込み時に止まる） |
 | Packer 変数               | 環境変数 `PKR_VAR_<名前>`                                      | コマンドラインに出さない。`proxy_url` と `login_password` は sensitive |
 | 配布 VM の初期パスワード  | 環境変数 `PKR_VAR_login_password`（CI では CI/CD 変数を Masked にする） | ファイルに書かない。Packer 変数 `login_password` に既定値を置かず、未設定のビルドは止まる。利用者向けの README.txt には目印 `@@LOGIN_PASSWORD@@` を書き、`make-dist.sh` が配布物を作るときに値へ置き換える。配布先で変更する前提 |
+| 社内 CA の証明書          | 環境変数 `EXTRA_CA_CERT`（証明書の PEM のパス。CI では File 型の CI/CD 変数） | 環境ごとに違うため `project.env` には書かない。証明書だけのファイルにする（秘密鍵入りは止まる）。ビルダー（`install-builder-deps.sh`）とビルド用 VM（`provision-base.sh`）の信頼ストアに入り、配布前に `cleanup.sh` が消す |
+| ログインユーザー          | `project.env` の `PKR_VAR_login_user`（既定 `rocky`）          | ベースイメージの標準ユーザーに合わせる。`vm.ps1` と README.txt にも同じ名前を書く（`check-project.sh` が確認する） |
 | AWS の認証情報            | ローカルは `AWS_PROFILE`、CI は `AWS_ACCESS_KEY_ID` と `AWS_SECRET_ACCESS_KEY` | CI/CD 変数を Masked / Protected にする                  |
-| ビルド中だけの SSH パスワード | `rocky8.pkr.hcl` と `cloud-init/user-data`                 | ビルド用 VM だけで使い、`cleanup.sh` が置き換える                 |
+| ビルド中だけの SSH パスワード | `rocky8.pkr.hcl` と `cloud-init/user-data.tpl`                 | ビルド用 VM だけで使い、`cleanup.sh` が置き換える                 |
 
 Packer 変数は、ローカルでも CI でも環境変数 `PKR_VAR_<名前>` で上書きできる。`build.sh` はホストにある `PKR_VAR_*` をすべて `-e 変数名` でコンテナへ引き継ぐため、値はコマンドラインに出ない。CI ではジョブの環境変数がそのまま Packer に渡る。`project.env` に書いた `PKR_VAR_*` も、同じ経路（`scripts/project-env.sh`）で渡り、環境変数が先に設定されていればそちらが優先される。
 
@@ -201,3 +204,4 @@ Packer 変数は、ローカルでも CI でも環境変数 `PKR_VAR_<名前>` �
 | Rev.1.1 | 2026-12-03 | プロジェクトチーム | ローカルでも `PKR_VAR_*` で Packer 変数を上書きできるようにした（#4） |
 | Rev.1.2 | 2026-12-03 | プロジェクトチーム | `project.env`、初期パスワードの渡し方、品質ゲート QG-007（案件設定の確認）を追加（#3） |
 | Rev.1.3 | 2026-12-03 | プロジェクトチーム | GitLab CI の `docs-check` を追加し、EX-003 を縮小。対応しない環境（x86_64 以外、podman を使わない案件）を制約に明記（#11） |
+| Rev.1.4 | 2026-12-03 | プロジェクトチーム | ログインユーザーと、社内 CA（`EXTRA_CA_CERT`）の扱い、ベース OS を変える手順を追加（#8、#10） |

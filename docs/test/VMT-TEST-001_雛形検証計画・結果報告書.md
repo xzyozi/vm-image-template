@@ -5,7 +5,7 @@ document_number: "VMT-TEST-001"
 document_role: "evidence"
 ssot_scope: "test_evidence"
 status: "draft"
-version: "1.2"
+version: "1.3"
 created_at: "2026-12-03"
 updated_at: "2026-12-03"
 author: "プロジェクトチーム"
@@ -29,7 +29,7 @@ related_documents:
 - **目的**: 雛形のままで、基盤のみの VM をビルドし、配布物を作り、VirtualBox で使えることを確認する。
 - **テスト対象**: シェルスクリプト、`packer/rocky8.pkr.hcl`、`make-dist.sh`、`dist-src/vm.ps1` と bat、`docs/` の文書。
 - **対象外**: アプリフェーズ（`provision-app.sh` は雛形では未実装）、CI の artifact、配布物の保管と配布。
-- **関連する要求・設計**: [VMT-DD-001](../design/VMT-DD-001_イメージビルド詳細設計書.md)（TR-001〜TR-012）、[VMT-DD-002](../design/VMT-DD-002_配布物生成詳細設計書.md)（TR-101〜TR-106）、[VMT-DD-003](../design/VMT-DD-003_VM管理スクリプト詳細設計書.md)（TR-201〜TR-207）。
+- **関連する要求・設計**: [VMT-DD-001](../design/VMT-DD-001_イメージビルド詳細設計書.md)（TR-001〜TR-016）、[VMT-DD-002](../design/VMT-DD-002_配布物生成詳細設計書.md)（TR-101〜TR-106）、[VMT-DD-003](../design/VMT-DD-003_VM管理スクリプト詳細設計書.md)（TR-201〜TR-207）。
 
 ## 2. テスト戦略・合格基準
 
@@ -53,8 +53,8 @@ related_documents:
 
 | 区分             | 環境                                               | 対象ケース           |
 | :--------------- | :------------------------------------------------- | :------------------- |
-| 静的確認         | Windows の PowerShell 5.1 と WSL の bash 5.3（TC-022〜TC-026 は `docker`・`qemu-img`・`zip` を代用品に差し替える） | TC-001〜TC-003、TC-010、TC-021〜TC-026 |
-| 実ビルド         | WSL2 + Docker + `/dev/kvm`、または GitLab Runner   | TC-004〜TC-009、TC-012〜TC-014 |
+| 静的確認         | Windows の PowerShell 5.1 と WSL の bash 5.3（TC-022〜TC-026 は `docker`・`qemu-img`・`zip` を代用品に差し替える） | TC-001〜TC-003、TC-010、TC-021〜TC-026、TC-030〜TC-033 |
+| 実ビルド         | WSL2 + Docker + `/dev/kvm`、または GitLab Runner   | TC-004〜TC-009、TC-012〜TC-014、TC-034〜TC-036 |
 | 配布物の確認     | Windows + VirtualBox 7.x                           | TC-011、TC-015〜TC-020 |
 
 - **テストデータ**: 雛形の既定値。初期パスワードは環境変数 `PKR_VAR_login_password` で渡す（値は本書に書かない）。TC-025 では、記号（`/ & \ " $` など）と日本語を含む仮の値を使った。
@@ -86,6 +86,7 @@ related_documents:
 | TC-019   | ポートの衝突                   | 2222 番を別のプログラムで LISTEN させて `install.bat`                      | VM を作る前に「使用中です」と指定例を表示して止まる                                        | TR-206         | 未実施                                                                   | 未実施 | -       |
 | TC-020   | ポートの変更                   | `.\vm.ps1 -Action install -Ports "web=18080,ssh=12222"` の後、`stop.bat` → `start.bat` → `status.bat` | `start` と `status` が 18080 と 12222 を表示する               | TR-207         | 未実施                                                                   | 未実施 | -       |
 | TC-021   | 案件設定の読み込み（F-011）    | 環境変数と `project.env` の組み合わせ 16 通り（既定、環境変数の優先、空の変数、別のカレントから、`set -u` のみ、`project.env` が無い・案件名なし・大文字・認証情報らしい名前・CRLF、`export` 行、`set -a` の保持、子プロセスへの export） | 既定値が導かれ、環境変数が優先され、不正な設定では理由を出して止まる | TR-010 | 16 件すべて期待どおり | Pass | RUN-002 |
+| RUN-003 | 2026-12-03 | AI エージェント。WSL の bash 5.3。`docker`・`update-ca-trust`・`getent`・`chpasswd` などは代用品 | TC-030〜TC-033 のテストスクリプト（3 本）を、最終のツリーで実行 | 4 ケース（確認 75 項目）がすべて Pass | 作業時のコマンド出力 |
 | TC-022   | `build.sh` が生成する `docker` の引数 | `docker` を代用品に差し替え、`image`・`netcheck` を、案件名や `PKR_VAR_*` を変えて実行 | ビルダー名が案件名から決まり、`PACKER_VERSION` が build-arg で渡り、`PKR_VAR_*` と `PROJECT_NAME` などが `-e 変数名` で渡る。不正な案件名では `docker` を呼ばずに止まる | TR-011 | 16 件すべて期待どおり | Pass | RUN-002 |
 | TC-023   | 案件設定の確認（F-106）        | `check-project.sh` を、案件向けに埋めた状態、案件名・メモリ・CPU・README のメモリ・ポート表の食い違い、読み取れない書式、ファイルの欠落、雛形のまま（既定と `ALLOW_TEMPLATE_MARKERS=1`）で実行 | 一致なら 0。食い違い・読めない・無い項目は、理由を表示して 1。雛形のままは既定で止まり、`ALLOW_TEMPLATE_MARKERS=1` なら警告で通る。小数の GB（`2.5GB`）も読める | TR-104 | 25 件すべて期待どおり | Pass | RUN-002 |
 | TC-024   | `make-dist.sh` と案件設定      | 代用の `qemu-img`・`zip` で、案件向けに埋めた状態、案件名の変更、食い違い、雛形のまま（既定と `=1`）で実行 | 一致なら配布物ができ、zip の名前が案件名から決まる。食い違いなら `dist/` を作らずに止まる。雛形のままは、マーカーの確認で止まる（従来どおり） | TR-104、TR-106 | 5 件すべて期待どおり | Pass | RUN-002 |
@@ -94,10 +95,17 @@ related_documents:
 | TC-027   | 実ビルドで `login_password` に既定値が無くても通る | `PKR_VAR_login_password` を設定して `./build.sh validate` と `./build.sh build`。Packer を直接実行して、未設定だと変数エラーで止まることも確認 | 設定すれば通る。未設定の `packer build` は、変数の未設定エラーで止まる。焼き込んだ値でログインできる（TC-011、TC-016 と併せて確認） | TR-012、TR-009 | 未実施 | 未実施 | - |
 | TC-028   | GitLab CI での案件設定と初期パスワード | CI/CD 変数 `PKR_VAR_login_password` の有無で、`kvm-check` と `build-image` を実行 | あり: ジョブログに `project=… image=…` が出て進む。なし: `build-image` が最初に止まり、`kvm-check` は仮の値で通る。CI/CD 変数が `project.env` の値より優先される | TR-010、TR-012 | `.gitlab-ci.yml` が YAML として読め、意図した構造であることだけを確認した。ジョブは未実行 | 未実施 | - |
 | TC-029   | GitLab CI の文書検証（`docs-check`） | `docs/` か `README.md` を変えて GitLab にプッシュ。次に、Frontmatter の必須キーを消して再プッシュ。`docs/` を変えないプッシュも行う | 変更あり: ジョブが動き、エラー 0 件で成功する。必須キーが無い: ジョブが失敗する。変更なし: ジョブが動かない | QG-003 | `.gitlab-ci.yml` が YAML として読め、ジョブ（`python:3.12-slim`、`rules: changes`）が意図した構造であること、ジョブの命令をこのリポジトリで実行するとエラー 0 件で成功することだけを確認した。GitLab 上では未実行 | 未実施 | - |
+| TC-030   | ログインユーザー `login_user`（F-011、F-009） | 既定、環境変数、`project.env` で値を変え、不正な名前（大文字、パス、記号）も与える。`cleanup.sh` は代用品の `getent`・`chpasswd` で、いるユーザー・いないユーザーを試す | 既定は `rocky`。環境変数が優先される。不正な名前は止まる。いないユーザーなら止まり、いればそのユーザーにだけパスワードを設定する | TR-013 | 26 件すべて期待どおり | Pass | RUN-003 |
+| TC-031   | ログインユーザーの突き合わせ（`check-project.sh`） | `vm.ps1` の ssh の案内、README.txt の「ユーザー: x /」と「ssh -p N x@localhost」を `login_user` と食い違わせて `make-dist.sh` を実行。`make-dist.sh` の従来の動作も再確認 | 食い違うと `dist/` を作らずに止まり、`=1` なら警告で進む。一致すれば進む。従来の確認項目は変わらない | TR-104 | 15 件すべて期待どおり | Pass | RUN-003 |
+| TC-032   | `EXTRA_CA_CERT`（ホスト側） | 読めない・PEM でない・秘密鍵入りの証明書、正しい証明書、未設定（前回の証明書が残っている状態）で `build.sh` を実行 | 不正なものは止まる。正しければ `.cache/extra-ca.crt` に置き、コンテナへ読み取り専用で渡し、コンテナ内のパスに差し替える。未設定なら前回の証明書を残さない | TR-014 | TC-033 と合わせて 34 件すべて期待どおり | Pass | RUN-003 |
+| TC-033   | 社内 CA の導入と削除（VM 側のスクリプト部分） | `install-builder-deps.sh`・`provision-base.sh`・`cleanup.sh` の該当部分を、代用品の `update-ca-trust` で実行し、HCL の文面も確認 | ビルダーでは HashiCorp への接続の前に、ビルド用 VM では `dnf` の前に入る。PEM でなければ止まる。`cleanup.sh` が証明書を消して `update-ca-trust extract` を呼ぶ | TR-015 | TC-032 と合わせて 34 件すべて期待どおり | Pass | RUN-003 |
+| TC-034   | 実物の Packer で `validate`・`build` | `PKR_VAR_login_password` を設定して `./build.sh validate` と `./build.sh build`。`extra_ca_cert` あり・なしの両方 | `user-data.tpl` の `templatefile`（`cd_content`）と `locals` が通り、`login_user` でログインできる | TR-016 | 未実施 | 未実施 | - |
+| TC-035   | SSL 検査のある環境でのビルド | `EXTRA_CA_CERT` に社内 CA を渡して `./build.sh build` | ビルダーのイメージ作成とビルド用 VM の `dnf` が、証明書エラーなしで通る。配布 VM に CA が残らない | TR-016、TR-015 | 未実施 | 未実施 | - |
+| TC-036   | Rocky 8 以外（Rocky 9、AlmaLinux など）の実ビルド | `PKR_VAR_login_user` と ISO を変えてビルド | ビルドでき、そのユーザーでログインできる（RHEL 系の版違いの対応は、実ビルドで確認するまで保証しない） | TR-013 | 未実施 | 未実施 | - |
 
 TC-010 は伏せ字と解決順だけを確認した。ビルドログや `ps` の表示にプロキシの値が出ないことは、TC-007 で合わせて確認する。
 
-TC-021〜TC-026 は、WSL の bash 5.3（GNU awk 5.3、sed）で、`docker`・`qemu-img`・`zip` を代用品に差し替えて実行した。実物の Docker、Packer、QEMU、zip の挙動は未確認で、TC-007、TC-012〜TC-014 で確認する（EX-005）。TC-006、TC-007、TC-012〜TC-014 の実行には `PKR_VAR_login_password` が要る。
+TC-021〜TC-026、TC-030〜TC-033 は、WSL の bash 5.3（GNU awk 5.3、sed）で、`docker`・`qemu-img`・`zip` を代用品に差し替えて実行した。実物の Docker、Packer、QEMU、zip の挙動は未確認で、TC-007、TC-012〜TC-014、TC-034 で確認する（EX-005）。TC-030〜TC-033 は、`update-ca-trust`・`getent`・`chpasswd` も代用品で、Packer の `templatefile` は評価していない（TC-034）。TC-006、TC-007、TC-012〜TC-014 の実行には `PKR_VAR_login_password` が要る。
 
 ## 5. 実施結果
 
@@ -107,17 +115,17 @@ TC-021〜TC-026 は、WSL の bash 5.3（GNU awk 5.3、sed）で、`docker`・`q
 | RUN-002 | 2026-12-03 | AI エージェント。WSL の bash 5.3（GNU awk 5.3、sed）。`docker`・`qemu-img`・`zip` は代用品 | TC-021〜TC-026 のテストスクリプト（4 本）を、最終のツリーで実行 | 6 ケース（確認 86 項目）がすべて Pass | 作業時のコマンド出力 |
 
 - **総合判定**: 判定保留
-- **判定理由**: 実ビルド（TC-004〜TC-009、TC-012〜TC-014、TC-027）、GitLab CI（TC-028、TC-029）、VirtualBox での確認（TC-011、TC-015〜TC-020）が未実施のため。
+- **判定理由**: 実ビルド（TC-004〜TC-009、TC-012〜TC-014、TC-027、TC-034〜TC-036）、GitLab CI（TC-028、TC-029）、SSL 検査のある環境（TC-035）、VirtualBox での確認（TC-011、TC-015〜TC-020）が未実施のため。
 
 ## 6. 未実施・対象外・テスト差異
 
 | ID     | 対象項目                    | 状態   | 理由・標準との差異                                                 | 影響・リスク                                                          | 代替確認・対応                                          | 承認者・期限 |
 | :----- | :-------------------------- | :----- | :----------------------------------------------------------------- | :-------------------------------------------------------------------- | :------------------------------------------------------ | :----------- |
-| EX-001 | TC-004〜TC-009、TC-012〜TC-014、TC-027〜TC-029 | 未実施 | 作業した PC で Docker と KVM が使えるか確認していない              | ビルド・配布物の生成が動くことを確認できていない                     | WSL2 + KVM の環境で [VMT-OP-001](../how-to/VMT-OP-001_イメージビルド・配布物作成手順書.md) を行う | 開発者       |
+| EX-001 | TC-004〜TC-009、TC-012〜TC-014、TC-027〜TC-029、TC-034〜TC-036 | 未実施 | 作業した PC で Docker と KVM が使えるか確認していない              | ビルド・配布物の生成が動くことを確認できていない                     | WSL2 + KVM の環境で [VMT-OP-001](../how-to/VMT-OP-001_イメージビルド・配布物作成手順書.md) を行う | 開発者       |
 | EX-002 | TC-015〜TC-020              | 未実施 | VirtualBox の PC が必要                                            | `vm.ps1` はポート処理を書き直しており、特に TC-019 と TC-020 が重要   | VirtualBox の PC で [VMT-OP-002](../how-to/VMT-OP-002_配布VM操作手順書.md) を行う | 開発者       |
 | EX-003 | TC-011                      | 未実施 | Rocky 8 の `sshd_config` が `sshd_config.d/` を読み込むか未確認     | 読み込まれなければ配布 VM にパスワードでログインできない             | TC-016 と合わせて確認する。読まれない場合は `cleanup.sh` の設定方法を変える | 開発者       |
 | EX-004 | TC-010 の一部               | 代替実施 | ビルドログと `ps` の表示は実ビルドが必要                          | 認証情報がログに出ないことを確認できていない                          | TC-007 のときにビルドログを確認する                     | 開発者       |
-| EX-005 | TC-021〜TC-026            | 代替実施 | `docker`・`qemu-img`・`zip` は代用品で実行した（この PC に実物が無い）                                                              | 実物の挙動（Docker の引数の解釈、`qemu-img convert` の出力、zip の中身）は未確認                                                            | TC-007、TC-012〜TC-014 で、実物を使って確認する                                                                  | 開発者       |
+| EX-005 | TC-021〜TC-026、TC-030〜TC-033 | 代替実施 | `docker`・`qemu-img`・`zip` は代用品で実行した（この PC に実物が無い）                                                              | 実物の挙動（Docker の引数の解釈、`qemu-img convert` の出力、zip の中身）は未確認                                                            | TC-007、TC-012〜TC-014、TC-034 で、実物を使って確認する                                                                  | 開発者       |
 
 ## 7. 関連文書
 
