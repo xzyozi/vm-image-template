@@ -6,11 +6,12 @@ Linux VM イメージ（Rocky Linux 8 + podman）を **Packer + QEMU/KVM** で�
 - 設計書・手順書・文書の規約: [docs/README.md](docs/README.md)（用語は [CONTEXT.md](CONTEXT.md)）
 - AI エージェント向けの作業手順: [AGENTS.md](AGENTS.md)
 
-雛形のままでも、基盤部分（podman 入りの Rocky 8）だけの VM をビルドできます。
+雛形のままでも、基盤部分（podman 入りの Rocky 8）だけの VM をビルドできます。初期パスワードだけは、環境変数で渡してください。
 
 ## 使い方
 
 ```bash
+export PKR_VAR_login_password='...'   # 配布 VM の初期パスワード（build と dist で必要。ファイルには書かない）
 ./build.sh netcheck   # 必要な外部サイトへ到達できるか（失敗は原因を分類して表示）
 ./build.sh kvmcheck   # コンテナ内から KVM が使えるか
 ./build.sh validate   # packer validate
@@ -20,25 +21,42 @@ Linux VM イメージ（Rocky Linux 8 + podman）を **Packer + QEMU/KVM** で�
 
 必要なもの: Docker、`/dev/kvm`（docker グループ + kvm 権限）。WSL2 で動作を想定しています。
 
-雛形のまま `dist` を試すときは、`ALLOW_TEMPLATE_MARKERS=1 ./build.sh dist` とします（`dist-src/` の埋め忘れ確認を警告だけにします）。
+雛形のまま `dist` を試すときは、`ALLOW_TEMPLATE_MARKERS=1 ./build.sh dist` とします（`dist-src/` の埋め忘れ確認と、初期パスワードの未設定を、警告だけにします）。
+
+## 案件ごとの値（project.env）
+
+案件ごとに変える値は、リポジトリ直下の `project.env` に集めています。`build.sh`、`.gitlab-ci.yml`、`make-dist.sh`、`net-check.sh` が、同じ方法で読み込みます。
+
+| 書く場所 | 値 |
+|---|---|
+| `project.env` | 案件名（`PROJECT_NAME`）、配布 VM の資源（`DIST_VM_MEMORY_MB`、`DIST_VM_CPUS`）、既定値を変えたい Packer 変数（`PKR_VAR_名前=値`）、`PACKER_VERSION` |
+| 環境変数・CI/CD 変数 | 初期パスワード（`PKR_VAR_login_password`）、プロキシ（`PROXY_URL`） |
+
+- 環境変数が先に設定されていれば、`project.env` の値より優先されます（例: `PKR_VAR_cpus=8 ./build.sh build`）。
+- 認証情報らしい名前（`PASSWORD`、`SECRET`、`TOKEN` など）を `project.env` に書くと、読み込み時に止まります。
+- 案件名は `dist-src/vm.ps1` の `$VmName` と `packer/cloud-init/meta-data` にも、配布 VM の資源は `vm.ps1` と `dist-src/README.txt` にも書きます。ポートは `vm.ps1` の `$PortDefs` を正本にし、`README.txt` のポート表に同じ値を書きます。食い違うと `make-dist.sh` が止まります。`bash scripts/check-project.sh` で、単独でも確認できます。
+- 初期パスワードは、`dist-src/README.txt` に目印 `@@LOGIN_PASSWORD@@` を書いておきます。`make-dist.sh` が、配布物を作るときに `PKR_VAR_login_password` の値へ置き換えます。イメージに焼き込んだ値と同じ値を渡してください（一致かどうかは確認できません）。
 
 ## 新しい案件での使い方
 
 1. このリポジトリをコピーする。
-2. 変更箇所を一覧する: `grep -rn "TEMPLATE:" --exclude-dir=.git --exclude='*.md' .`
-3. 各箇所を埋めて、マーカーを消す。主な箇所は次のとおりです。
-   - `packer/rocky8.pkr.hcl`: 出力名、ビルド用 VM の資源、初期パスワード、タイムゾーン・ロケール・コンテナネットワーク名
-   - `packer/cloud-init/meta-data`: ホスト名
-   - `dist-src/vm.ps1`: VM 名、配布先 VM の資源、転送するポート（`$PortDefs`）
-   - `dist-src/README.txt`: 利用者向けの説明
-   - `scripts/make-dist.sh`: 配布 zip の名前
+2. `project.env` に、案件名と配布 VM の資源を書く。
+3. 変更箇所を一覧する: `grep -rn "TEMPLATE:" --exclude-dir=.git --exclude='*.md' .`
+4. 各箇所を埋めて、マーカーを消す。主な箇所は次のとおりです。
+   - `dist-src/vm.ps1`: VM 名、配布 VM の資源（`project.env` と同じ値）、転送するポート（`$PortDefs`）
+   - `packer/cloud-init/meta-data`: ホスト名（`project.env` の案件名と同じ値）
+   - `dist-src/README.txt`: 利用者向けの説明（推奨スペックとポート表は、`vm.ps1` と同じ値）
    - `.gitlab-ci.yml`: Runner のタグ
-4. `scripts/provision-app.sh` にアプリの導入を書き、`packer/rocky8.pkr.hcl` のアプリ用 provisioner を有効にする。
-5. 下の「案件固有の判断」を書く。
+5. `bash scripts/check-project.sh` で、上の値が食い違っていないか確認する。
+6. `scripts/provision-app.sh` にアプリの導入を書き、`packer/rocky8.pkr.hcl` のアプリ用 provisioner を有効にする。
+7. 下の「案件固有の判断」を書く。
+
+ビルド用 VM の資源、ベースイメージ、タイムゾーンなどの既定値を変えるときは、`packer/rocky8.pkr.hcl` を書き換えず、`project.env` の `PKR_VAR_*` で上書きします。
 
 ## 構成
 
 ```
+project.env                     案件ごとの値（案件名、配布 VM の資源、Packer 変数の上書き）
 Dockerfile                      ローカル用ビルダー（中身は install-builder-deps.sh）
 build.sh                        ローカルの入口（Docker 経由で packer / make-dist を実行）
 .gitlab-ci.yml                  CI（net-check / kvm-check / build-image）
@@ -46,6 +64,8 @@ packer/rocky8.pkr.hcl           VM 定義
 packer/cloud-init/              ビルド用 SSH 接続のための seed
 scripts/install-builder-deps.sh ビルダーへの導入（Dockerfile と CI で共通。Packer はチェックサム照合）
 scripts/proxy-env.sh            プロキシを実行環境から拾う
+scripts/project-env.sh          project.env を読み込む（build.sh・CI・make-dist.sh などが共通で使う）
+scripts/check-project.sh        project.env と dist-src などの値の食い違いを確認する
 scripts/net-check.sh            外部サイトへの到達性診断
 scripts/hostdisk.sh             実ディスク残量の確認（WSL では C:）
 scripts/provision-base.sh       基盤（podman、タイムゾーン、ロケール、ネットワーク）
