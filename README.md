@@ -3,6 +3,7 @@
 Linux VM イメージ（Rocky Linux 8 + podman）を **Packer + QEMU/KVM** で自動ビルドし、VirtualBox 利用者向けの配布物（VDI + 管理スクリプトの zip）を作る雛形です。案件ごとにコピーして使います。
 
 - 設計の考え方: [docs/PRINCIPLES.md](docs/PRINCIPLES.md)
+- 設計書・手順書・文書の規約: [docs/README.md](docs/README.md)（用語は [CONTEXT.md](CONTEXT.md)）
 - AI エージェント向けの作業手順: [AGENTS.md](AGENTS.md)
 
 雛形のままでも、基盤部分（podman 入りの Rocky 8）だけの VM をビルドできます。
@@ -52,6 +53,9 @@ scripts/fetch-s3.sh             入力ファイルの取得（任意）
 scripts/cleanup.sh              配布用の後始末
 scripts/make-dist.sh            qcow2 → VDI → zip（Windows 向けの BOM・CRLF もここで付ける）
 dist-src/                       配布物に入る管理スクリプトと説明
+docs/                           設計書・手順書・テスト記録（規約は docs/README.md）
+CONTEXT.md                      用語集
+.github/                        文書の検証（GitHub Actions。ビルドの CI とは別）
 ```
 
 ## プロキシ

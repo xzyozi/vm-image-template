@@ -29,6 +29,7 @@
 ## 検証
 
 - 構文: `bash -n build.sh scripts/*.sh`、`dist-src/vm.ps1` は PowerShell のパーサーで解析する。
+- 文書: `python .github/scripts/validate_docs.py docs README.md`。挙動を変えたら、`docs/design/` の該当する設計書も同じ変更で更新する。
 - 実ビルド（WSL2 + KVM が必要）: `./build.sh netcheck` → `./build.sh build` → `./build.sh dist`。
 - 配布物: VirtualBox の PC で install → SSH ログイン → stop → start → remove（N で中止して VM が動いたままか）を確認する。
 - `dist-src/` に `TEMPLATE:` が残っていると `make-dist.sh` は止まる。雛形自体の動作確認だけなら `ALLOW_TEMPLATE_MARKERS=1` を付ける。
