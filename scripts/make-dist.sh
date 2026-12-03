@@ -73,6 +73,14 @@ if grep -n 'TEMPLATE[:]' dist-src/*; then
     fi
 fi
 
+# ---------- [0] 案件設定との食い違い確認 ----------
+# project.env の値と、dist-src/・cloud-init に書いた値が一致しているか（案件名・配布 VM の資源・ポート）。
+# 食い違いは配布後まで気づけないため、ここで止める。確認する組は scripts/check-project.sh の冒頭を参照
+if ! bash scripts/check-project.sh; then
+    echo "ERROR: project.env と dist-src/・cloud-init の値が食い違っています。上の NG を直してから実行してください"
+    exit 1
+fi
+
 echo "================================================================"
 echo " 配布物ビルド（VDI 変換 → zip 化）  入力: $SRC"
 echo "================================================================"

@@ -26,11 +26,13 @@ param(
     [ValidateSet('install', 'start', 'stop', 'status', 'remove')]
     [string]$Action = 'install',
 
-    # TEMPLATE: VM 名（VirtualBox 上の表示名。案件名にする）
+    # TEMPLATE: VM 名（VirtualBox 上の表示名）。project.env の PROJECT_NAME と同じにする
+    # （食い違うと make-dist.sh が止まる。scripts/check-project.sh は、この行の書式を読み取る）
     [string]$VmName   = 'app-vm',
     [string]$DiskFile = '',             # 既定: スクリプトと同じフォルダの vm.vdi
 
-    # TEMPLATE: VM に割り当てる資源（README.txt の推奨スペックと揃える）
+    # TEMPLATE: VM に割り当てる資源。project.env の DIST_VM_MEMORY_MB・DIST_VM_CPUS と同じにする
+    # （README.txt の「VM に N GB を割り当てます」とも揃える。食い違うと make-dist.sh が止まる）
     [int]$MemoryMB    = 4096,
     [int]$Cpus        = 2,
 
@@ -52,6 +54,8 @@ param(
 #   GuestPort : VM 内のポート（provision-app.sh の podman run -p と揃える）
 #   Hint      : 接続方法の表示（{0} = ホスト名、{1} = ポート）
 #   'ssh' は起動確認に使うため必須。
+#   README.txt のポート表に、各行の Label と HostPort（| 表示名 | PC 側ポート | ...）を書く。
+#   食い違うと make-dist.sh が止まる。1 行に 1 項目、Label と HostPort をこの順で書く書式を保つ。
 $PortDefs = @(
     [pscustomobject]@{ Name = 'web'; Label = 'Web'; HostPort = 8080; GuestPort = 8080; Hint = 'http://{0}:{1}/' }
     [pscustomobject]@{ Name = 'ssh'; Label = 'SSH'; HostPort = 2222; GuestPort = 22;   Hint = 'ssh -p {1} rocky@{0}' }
