@@ -41,7 +41,9 @@ python .github/scripts/validate_docs.py docs/setup
 専用ワークフロー `.github/workflows/validate-docs.yml` が実行する。Mermaid 検証と同じ構成で、Python はジョブ内でのみ使用する。
 
 - 契機: `main` / `develop` への push とPRで、`docs/**/*.md`、ルートの `README.md`、検証スクリプト、ワークフロー自体が変更された場合。手動実行（`workflow_dispatch`）も可能。
-- VM イメージのビルド用 CI（`.gitlab-ci.yml`）とは独立している。GitHub Actions はリポジトリを GitHub に置いた場合だけ動く。GitLab にコピーした案件では、上の「実行方法」のコマンドを手元で実行する。
+- GitHub Actions は、リポジトリを GitHub に置いた場合だけ動く。
+- GitLab に置いた案件では、`.gitlab-ci.yml` の `docs-check` ジョブが、同じスクリプト（`python .github/scripts/validate_docs.py docs README.md`）を実行する。`docs/`、`README.md`、検証スクリプトを変えたときだけ動き、不備があればパイプラインが失敗する。イメージは `python:3.12-slim` で、ビルダーの導入は要らない。
+- Mermaid 図の検証は、Node と Chromium が要るため、GitHub Actions だけで行う。GitLab では、図の描画を確認できない。
 
 ## 検査項目
 

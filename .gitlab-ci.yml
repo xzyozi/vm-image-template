@@ -54,6 +54,21 @@ net-check:
   script:
     - bash scripts/net-check.sh
 
+# 文書の検証（docs/ と README.md の Frontmatter・リンク・文字コード）。GitHub Actions の validate-docs と
+# 同じスクリプトで、標準ライブラリだけの Python で動く（ビルダーの導入は要らない）。
+# docs/・README.md・検証スクリプトを変えたときだけ動く。不備があればパイプラインが失敗する。
+# Mermaid 図の検証は Node と Chromium が要るため、GitLab では行わない（GitHub Actions だけ）
+docs-check:
+  image: python:3.12-slim
+  stage: check
+  rules:
+    - changes:
+        - docs/**/*
+        - README.md
+        - .github/scripts/validate_docs.py
+  script:
+    - python .github/scripts/validate_docs.py docs README.md
+
 # Runner で KVM が使えるかの確認
 kvm-check:
   extends: .builder

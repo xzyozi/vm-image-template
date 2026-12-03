@@ -5,7 +5,7 @@ document_number: "VMT-ENV-001"
 document_role: "normative"
 ssot_scope: "environment"
 status: "draft"
-version: "1.2"
+version: "1.3"
 created_at: "2026-12-02"
 updated_at: "2026-12-03"
 author: "プロジェクトチーム"
@@ -58,6 +58,9 @@ related_documents:
   - ディスクの空き: `build` に 10GB、`dist` に 6GB（基盤のみの目安）。WSL では Windows の C: の空きで判断する。
   - 利用者 PC の導入時のピーク容量は、`make-dist.sh` が出す目安（zip + VDI × 2）を `dist-src/README.txt` に書く。
   - CI の `build-image` のタイムアウトは 5 時間。
+- **対応しない環境**（必要な案件が出たときに、実際の要件に合わせて汎用部分を直す）:
+  - x86_64 以外のビルダー。Packer を `linux_amd64` で取得し（`install-builder-deps.sh`）、QEMU は `qemu-system-x86` を使う。ARM のビルダーでは動かない。
+  - podman を使わない案件。基盤フェーズ（`provision-base.sh`）は、podman を導入し、`podman-restart.service` を有効にし、コンテナネットワークを作る。
 
 ## 3. 環境概要
 
@@ -114,11 +117,12 @@ related_documents:
 | :------------ | :------- | :--------------------------------------------------------------------- | :----------------- |
 | `net-check`   | check    | 外部サイトへの到達性を診断する                                         | 止めない（`allow_failure`） |
 | `kvm-check`   | check    | `/dev/kvm`、QEMU のアクセラレーター、CPU・メモリ・ディスク、`packer validate` | 止めない     |
+| `docs-check`  | check    | `docs/` と `README.md` の検証（`validate_docs.py`）。`docs/`・`README.md`・検証スクリプトを変えたときだけ動く | パイプラインが失敗 |
 | `build-image` | build    | KVM が使えなければ tcg に切り替えてビルドし、`make-dist.sh` まで行う    | パイプラインが失敗 |
 
 `.builder` の `before_script` で、プロキシの解決、案件ごとの値（`project.env`）の読み込み、ビルダーの導入、キャッシュ先と Packer 変数の設定を行う。`build-image` は、`PKR_VAR_login_password` が未設定なら、長いビルドの前に止まる。`kvm-check` の `packer validate` は、未設定なら仮の値で通す。キャッシュのキーは `packer`、対象は `.cache/`。
 
-**GitHub Actions（`.github/workflows/`）**: 文書の検証（`validate-docs.yml`）と Mermaid 図の検証（`validate-mermaid.yml`）。`main` と `develop` への push と PR で、対象ファイルが変わったときに動く。案件を GitLab に置いた場合は動かない。
+**GitHub Actions（`.github/workflows/`）**: 文書の検証（`validate-docs.yml`）と Mermaid 図の検証（`validate-mermaid.yml`）。`main` と `develop` への push と PR で、対象ファイルが変わったときに動く。案件を GitLab に置いた場合は動かない。GitLab では、文書の検証だけを `docs-check` が行い、Mermaid 図の検証は行わない（Node と Chromium が要るため。EX-003）。
 
 **品質ゲート**
 
@@ -126,7 +130,7 @@ related_documents:
 | :------- | :------------------- | :------------------------------------------------------------------------------------ | :------------------------------------------ | :---------------------------------------------------------- |
 | QG-001   | 静的解析（シェル）   | `bash -n build.sh scripts/*.sh`                                                       | シェルスクリプトを変えたとき                | 出力なしで終了コード 0                                      |
 | QG-002   | 静的解析（PowerShell） | `dist-src/vm.ps1` を UTF-8 として PowerShell のパーサーで解析する                    | `vm.ps1` を変えたとき                       | パースエラー 0 件                                           |
-| QG-003   | 文書の検証           | `python .github/scripts/validate_docs.py docs README.md`、または `validate-docs.yml`    | `docs/` か `README.md` を変えたとき         | エラー 0 件（警告は可）                                     |
+| QG-003   | 文書の検証           | `python .github/scripts/validate_docs.py docs README.md`、または `validate-docs.yml`、GitLab CI の `docs-check`    | `docs/` か `README.md` を変えたとき         | エラー 0 件（警告は可）                                     |
 | QG-004   | 図の検証             | `validate-mermaid.yml`（GitHub のみ）                                                 | Mermaid 図を含む文書を変えたとき            | 全図のレンダリングに成功                                    |
 | QG-005   | 実ビルド             | `./build.sh netcheck` → `./build.sh build` → `./build.sh dist`（`PKR_VAR_login_password` を設定しておく）、または CI `build-image` | VM 定義・プロビジョニング・`make-dist.sh` を変えたとき | 各コマンドが 0 で終わり、`dist/` に配布 zip がある |
 | QG-006   | 手動確認（配布物）   | [VMT-OP-002](../how-to/VMT-OP-002_配布VM操作手順書.md) の手順を VirtualBox の PC で行う | `dist-src/` か配布物の中身を変えたとき     | install → SSH ログイン → stop → start → remove（N で中止して VM が動いたまま、y で削除）がすべて期待どおり |
@@ -170,7 +174,7 @@ Packer 変数は、ローカルでも CI でも環境変数 `PKR_VAR_<名前>` �
 | :----- | :---------------- | :-------------------------------------------------- | :---------------------------------------------- | :---------------------------------- | :--------------------------------------- | :---------------------------------------- |
 | EX-001 | CI のビルダー     | Docker のビルダーイメージを使わず、ジョブコンテナへ毎回導入する | Runner で Docker-in-Docker や Registry が使えるとは限らない | ジョブごとに導入時間がかかる | 同じ `install-builder-deps.sh` を使い、環境の差を無くす | Runner で Docker-in-Docker か Registry が使えるようになったとき |
 | EX-002 | KVM が無い環境    | tcg（ソフトウェアエミュレーション）でビルドする     | Runner が `/dev/kvm` を渡せない場合がある       | ビルドに数時間かかる                | 警告を出し、SSH 待ちを 90 分に延ばす     | Runner で `/dev/kvm` が使えるようになったとき |
-| EX-003 | 文書の CI         | GitLab にコピーした案件では文書の CI が動かない     | 文書の検証は GitHub Actions だけに用意している  | 文書の不備を CI で検出できない      | QG-003 を手元で実行する                  | GitLab CI に文書の検証ジョブを足したとき  |
+| EX-003 | 図の CI           | GitLab にコピーした案件では、Mermaid 図の検証が動かない（文書の検証は `docs-check` が行う） | 図の検証は Node と Chromium が要り、GitLab のジョブには重い（プロキシ環境では取得に失敗しやすい） | 図が壊れていても CI で検出できない | 図を変えたときは、GitHub 側（または Mermaid の描画環境）で確認する | GitLab CI に図の検証ジョブを足したとき |
 
 ## 7. 関連文書
 
@@ -196,3 +200,4 @@ Packer 変数は、ローカルでも CI でも環境変数 `PKR_VAR_<名前>` �
 | Rev.1.0 | 2026-12-02 | プロジェクトチーム | 新規作成（初版制定）。実装から環境の条件を起こした |
 | Rev.1.1 | 2026-12-03 | プロジェクトチーム | ローカルでも `PKR_VAR_*` で Packer 変数を上書きできるようにした（#4） |
 | Rev.1.2 | 2026-12-03 | プロジェクトチーム | `project.env`、初期パスワードの渡し方、品質ゲート QG-007（案件設定の確認）を追加（#3） |
+| Rev.1.3 | 2026-12-03 | プロジェクトチーム | GitLab CI の `docs-check` を追加し、EX-003 を縮小。対応しない環境（x86_64 以外、podman を使わない案件）を制約に明記（#11） |
