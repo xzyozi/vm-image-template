@@ -11,6 +11,7 @@
 #   ./build.sh netcheck   # 必要な外部サイトへ（ビルダー内から）到達できるか診断
 #
 # 環境変数:
+#   案件の値     : project.env を scripts/project-env.sh が読み込む（環境変数が優先）
 #   プロキシ     : scripts/proxy-env.sh が実行環境にある設定を自動で拾う
 #   ACCELERATOR  : kvm(既定) / tcg（KVM 無し。極端に遅い）
 #   NEED_GB      : ディスク残量チェックの必要量(GB)。FORCE=1 で不足時も続行
@@ -22,8 +23,9 @@
 set -eu
 cd "$(dirname "$0")"
 
-# TEMPLATE: ビルダーイメージ名（同じホストで複数の案件を扱うなら案件名を付ける）
-BUILDER_IMAGE="${BUILDER_IMAGE:-vm-builder:local}"
+# 案件ごとの値（project.env）を読み込む。PKR_VAR_* は export され、下で Packer のコンテナへ引き継ぐ。
+# ビルダーのイメージ名（BUILDER_IMAGE）は案件名から決まる（同じホストで複数の案件を扱えるように）。
+. scripts/project-env.sh
 
 . scripts/hostdisk.sh    # 実ディスク残量の確認（WSL では C: を見る）
 . scripts/proxy-env.sh   # PROXY_URL / NO_PROXY_LIST を実行環境の変数から解決
@@ -33,8 +35,9 @@ CMD="${1:-build}"
 # Packer 変数は環境変数（PKR_VAR_*）で渡す。プロキシの値をコマンドライン（ps で見える）に出さないため
 export PKR_VAR_proxy_url="$PROXY_URL" PKR_VAR_no_proxy="$NO_PROXY_LIST" PKR_VAR_accelerator="$ACCELERATOR"
 
+# PACKER_VERSION は project.env にあれば引き継ぐ（無ければ install-builder-deps.sh の既定値）
 docker build -t "$BUILDER_IMAGE" \
-    --build-arg http_proxy --build-arg https_proxy --build-arg no_proxy .
+    --build-arg http_proxy --build-arg https_proxy --build-arg no_proxy --build-arg PACKER_VERSION .
 [[ "$CMD" == "image" ]] && exit 0
 
 # -e 変数名 だけを書くと、値はこのシェルの環境から引き継がれる（値がコマンドラインに出ない）
@@ -45,6 +48,7 @@ RUN=(docker run --rm
      -e PACKER_LOG="${PACKER_LOG:-0}"
      -e http_proxy -e https_proxy -e HTTP_PROXY -e HTTPS_PROXY -e no_proxy -e NO_PROXY
      -e PROXY_URL -e NO_PROXY_LIST
+     -e PROJECT_NAME -e DIST_VM_MEMORY_MB -e DIST_VM_CPUS
      -e DIST_NAME -e SUMMARY_ONLY -e ALLOW_TEMPLATE_MARKERS)
 # Packer 変数（PKR_VAR_*）はホストにあるものをすべて引き継ぐ。CI と同じく、export するだけで
 # packer/rocky8.pkr.hcl の既定値を上書きできるようにするため（例: PKR_VAR_login_password）

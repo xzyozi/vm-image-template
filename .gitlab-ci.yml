@@ -10,6 +10,9 @@
 # プロキシは実行環境から拾う（値はリポジトリに書かない）。優先順位は scripts/proxy-env.sh 参照。
 #   認証情報を含む場合は CI/CD 変数 PROXY_URL を Masked にする（ログでは自動で伏せる）。
 #
+# 案件ごとの値は project.env に書く（scripts/project-env.sh が読み込む）。CI/CD 変数が先に
+# 設定されていれば、そちらが優先される。
+#
 # ビルダーの導入は scripts/install-builder-deps.sh（Dockerfile と共通）。
 # =============================================================================
 
@@ -26,6 +29,9 @@ default:
   before_script:
     - . scripts/proxy-env.sh
     - echo "proxy=$(mask_url "$PROXY_URL") (source=$PROXY_SOURCE)"
+    # 案件ごとの値（project.env）を読み込む。PKR_VAR_* は Packer にそのまま届く。CI/CD 変数が優先される
+    - . scripts/project-env.sh
+    - echo "project=$PROJECT_NAME image=$PKR_VAR_image_name"
     - bash scripts/install-builder-deps.sh
     - export PACKER_CACHE_DIR="$CI_PROJECT_DIR/.cache/packer" PACKER_PLUGIN_PATH="$CI_PROJECT_DIR/.cache/plugins"
     # Packer 変数は環境変数で渡す（値をコマンドラインに出さない）

@@ -9,15 +9,15 @@
 #   出力: dist/vm.vdi, dist/<DIST_NAME>-virtualbox.zip, dist/SHA256SUMS ほか
 #
 # 環境変数:
-#   DIST_NAME               zip の名前の先頭部分
+#   DIST_NAME               zip の名前の先頭部分（既定: project.env の PROJECT_NAME）
 #   SUMMARY_ONLY=1          既にある成果物のサイズ表示だけを行う
 #   ALLOW_TEMPLATE_MARKERS=1 dist-src/ に雛形マーカーが残っていても続行する（雛形自体の動作確認用）
 # =============================================================================
 set -eu
 cd "$(dirname "$0")/.."
 
-# TEMPLATE: 配布 zip の名前（案件名にする）
-DIST_NAME="${DIST_NAME:-app-vm}"
+# 案件ごとの値（project.env）を読み込む。配布 zip の名前（DIST_NAME）は案件名から決まる
+. scripts/project-env.sh
 DIST="${DIST:-dist}"
 ZIP_NAME="${DIST_NAME}-virtualbox.zip"
 VDI_NAME="vm.vdi"   # dist-src/vm.ps1 の既定値と揃える

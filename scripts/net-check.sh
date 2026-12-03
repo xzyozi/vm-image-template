@@ -11,6 +11,9 @@ set -u
 cd "$(dirname "$0")"
 # shellcheck source=proxy-env.sh
 . ./proxy-env.sh
+# project.env の PKR_VAR_base_image_url などを、ビルドと同じように反映する（下のベースイメージの確認先）
+# shellcheck source=project-env.sh
+. ./project-env.sh || exit 1
 
 echo "================================================================"
 echo " ネットワーク診断  $(date '+%Y-%m-%d %H:%M:%S')  host=$(hostname)"

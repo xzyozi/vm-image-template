@@ -19,7 +19,8 @@ packer {
 }
 
 # ---------- 変数 ----------
-# TEMPLATE: ベースイメージ。別の版や内部ミラーを使う場合は URL とチェックサムを両方変える
+# ベースイメージの既定値。別の版や内部ミラーを使う場合は、このファイルではなく project.env の
+# PKR_VAR_base_image_url と PKR_VAR_base_image_checksum で上書きする（URL とチェックサムは両方変える）
 variable "base_image_url" {
   type    = string
   default = "https://dl.rockylinux.org/pub/rocky/8/images/x86_64/Rocky-8-GenericCloud-Base-8.10-20240528.0.x86_64.qcow2"
@@ -30,7 +31,8 @@ variable "base_image_checksum" {
   default = "sha256:e56066c58606191e96184de9a9183a3af33c59bcbd8740d8b10ca054a7a89c14"
 }
 
-# TEMPLATE: ビルド用 VM の資源（配布先の VM 資源は dist-src/vm.ps1 で決める）
+# ビルド用 VM の資源の既定値。案件では project.env の PKR_VAR_cpus などで上書きする
+# （配布先の VM 資源は project.env の DIST_VM_* と dist-src/vm.ps1）
 variable "cpus" {
   type    = number
   default = 4
@@ -71,7 +73,8 @@ variable "no_proxy" {
   default = "localhost,127.0.0.1"
 }
 
-# TEMPLATE: OS の基本設定とコンテナネットワーク名（provision-base.sh / provision-app.sh に渡す）
+# OS の基本設定とコンテナネットワーク名の既定値（provision-base.sh / provision-app.sh に渡す）。
+# 案件では project.env の PKR_VAR_timezone などで上書きする
 variable "timezone" {
   type    = string
   default = "Asia/Tokyo"
@@ -101,7 +104,8 @@ variable "output_directory" {
   default = "output"
 }
 
-# TEMPLATE: 出力ファイル名（案件名を付ける）
+# 出力ファイル名。build.sh と CI は、project.env の案件名から <案件名>-base.qcow2 を渡す
+# （scripts/project-env.sh）。ここの値は、それを使わずに packer を直接実行したときの既定値
 variable "image_name" {
   type    = string
   default = "app-vm-base.qcow2"
