@@ -25,12 +25,13 @@
 4. `bash scripts/check-project.sh` で、`project.env` と `vm.ps1`・`README.txt`・`meta-data` の値が一致しているか確認する。
 5. `provision-app.sh` を実装し、`packer/rocky8.pkr.hcl` のアプリ用 provisioner のコメントを外す。
 6. `docs/PRINCIPLES.md` の「ぶつかる所」で選んだ方針を、`README.md` の「案件固有の判断」に1行ずつ記録する。
-7. 下の検証を行う。
+7. `docs/` の `VMT-*` は雛形の仕様として、そのまま残す。案件で変えた点や固有部分は、案件の接頭辞（`PROJECT_PREFIX`）の新しい文書に書き、`docs/README.md` の接頭辞の節に、案件の接頭辞を 1 行足す。
+8. 下の検証を行う。
 
 ## 検証
 
 - 構文: `bash -n build.sh scripts/*.sh`、`dist-src/vm.ps1` は PowerShell のパーサーで解析する。
-- 文書: `python .github/scripts/validate_docs.py docs README.md`。挙動を変えたら、`docs/design/` の該当する設計書も同じ変更で更新する。
+- 文書: `python .github/scripts/validate_docs.py docs README.md`（GitLab CI の `docs-check` も同じ）。挙動を変えたら、`docs/design/` の該当する設計書も同じ変更で更新する。
 - 案件設定: `bash scripts/check-project.sh`（`project.env` と `vm.ps1`・`README.txt`・`meta-data` の値の一致。雛形のままなら `ALLOW_TEMPLATE_MARKERS=1`）。
 - 実ビルド（WSL2 + KVM が必要）: `PKR_VAR_login_password` を設定してから、`./build.sh netcheck` → `./build.sh build` → `./build.sh dist`。
 - 配布物: VirtualBox の PC で install → SSH ログイン → stop → start → remove（N で中止して VM が動いたままか）を確認する。

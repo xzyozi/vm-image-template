@@ -50,6 +50,7 @@ export PKR_VAR_login_password='...'   # 配布 VM の初期パスワード（bui
 5. `bash scripts/check-project.sh` で、上の値が食い違っていないか確認する。
 6. `scripts/provision-app.sh` にアプリの導入を書き、`packer/rocky8.pkr.hcl` のアプリ用 provisioner を有効にする。
 7. 下の「案件固有の判断」を書く。
+8. `docs/` の `VMT-*` は雛形の仕様として、そのまま残す。案件で変えた点や固有部分は、案件の接頭辞の新しい文書に書く（接頭辞の決め方は [docs/README.md](docs/README.md) の命名の節）。
 
 ビルド用 VM の資源、ベースイメージ、タイムゾーンなどの既定値を変えるときは、`packer/rocky8.pkr.hcl` を書き換えず、`project.env` の `PKR_VAR_*` で上書きします。
 
@@ -76,7 +77,7 @@ scripts/make-dist.sh            qcow2 → VDI → zip（Windows 向けの BOM・
 dist-src/                       配布物に入る管理スクリプトと説明
 docs/                           設計書・手順書・テスト記録（規約は docs/README.md）
 CONTEXT.md                      用語集
-.github/                        文書の検証（GitHub Actions。ビルドの CI とは別）
+.github/                        文書の検証（GitHub Actions。GitLab では `.gitlab-ci.yml` の `docs-check`）
 ```
 
 ## プロキシ
