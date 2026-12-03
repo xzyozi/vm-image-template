@@ -1,3 +1,4 @@
-# TEMPLATE: ビルド用 VM のホスト名（案件名にする）。cleanup.sh はホスト名を戻さないため、配布 VM にも残る想定（未確認）
+# TEMPLATE: ビルド用 VM のホスト名。project.env の PROJECT_NAME と同じにする（食い違うと make-dist.sh が止まる）。
+# cleanup.sh はホスト名を戻さないため、配布 VM にも残る想定（未確認）
 instance-id: vm-build
 local-hostname: app-vm

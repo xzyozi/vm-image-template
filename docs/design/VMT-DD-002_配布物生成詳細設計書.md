@@ -5,9 +5,9 @@ document_number: "VMT-DD-002"
 document_role: "normative"
 ssot_scope: "module_behavior"
 status: "draft"
-version: "1.0"
+version: "1.1"
 created_at: "2026-12-02"
-updated_at: "2026-12-02"
+updated_at: "2026-12-03"
 author: "プロジェクトチーム"
 owner: "プロジェクトチーム"
 purpose: "qcow2 から VirtualBox 向けの配布物（VDI と管理スクリプトの zip）を作る make-dist.sh について、入力・処理順序・文字コード変換・失敗時の振る舞いを定めるため"
@@ -50,10 +50,12 @@ related_documents:
 | 機能ID | 関数・機能名             | 呼び出し元                           | 主な呼び出し先                         | 同期 / 非同期 | 冪等性 | 外部副作用                        | 公開範囲 |
 | :----- | :----------------------- | :----------------------------------- | :------------------------------------- | :-----------: | :----: | :-------------------------------- | :------: |
 | F-101  | 雛形マーカーの確認       | F-105                                | `grep`                                 | 同期          | あり   | なし                              | 内部     |
-| F-102  | Windows 向け変換（`to_windows`） | F-105                        | `sed`                                  | 同期          | あり   | `dist/` への書き込み              | 内部     |
+| F-102  | Windows 向け変換（`to_windows`） | F-105 | `sed`、F-107 | 同期 | あり | `dist/` への書き込み | 内部 |
 | F-103  | qcow2 → VDI 変換         | F-105                                | `qemu-img convert`                     | 同期          | あり   | `dist/vm.vdi`                     | 内部     |
 | F-104  | サイズサマリ（`summary`） | F-105、`SUMMARY_ONLY=1`             | `stat`、`qemu-img info`、`numfmt`      | 同期          | あり   | なし（表示のみ）                  | 内部     |
-| F-105  | `make-dist.sh`           | `build.sh dist`、CI `build-image`    | F-101〜F-104、`sha256sum`、`zip`       | 同期          | あり   | `dist/` の削除と再作成            | 内部     |
+| F-105  | `make-dist.sh`           | `build.sh dist`、CI `build-image`    | F-101〜F-107、F-011、`sha256sum`、`zip` | 同期          | あり   | `dist/` の削除と再作成            | 内部     |
+| F-106  | 案件設定の確認（`check-project.sh`） | F-105、開発者（単独実行） | F-011、`sed`、`awk` | 同期 | あり | なし（表示のみ） | 内部 |
+| F-107  | 初期パスワードの差し込み（`subst_password`） | F-102 | `awk` | 同期 | あり | `dist/` への書き込み | 内部 |
 
 ### 2.2 主要関数・機能の契約
 
@@ -64,11 +66,13 @@ related_documents:
   2. `SUMMARY_ONLY=1` なら F-104 だけを行って終わる。
   3. `qemu-img` と `zip` があるか確認する。
   4. F-101 で雛形マーカーを確認する。
-  5. `dist/` を削除して作り直し、`dist-src/` の各ファイルを F-102 の規則でコピーする。
-  6. F-103 で VDI を作る。
-  7. VDI と `dist-src/` の全ファイルの `SHA256SUMS` を作る。
-  8. VDI、`dist-src/` の全ファイル、`SHA256SUMS` を `zip -9` でまとめる。
-  9. F-104 でサイズを表示する。
+  5. F-106 で、`project.env` と `dist-src/`・`cloud-init` の値が一致しているか確認する。食い違えば止まる。
+  6. 初期パスワードの目印（`@@LOGIN_PASSWORD@@`）が `dist-src/` にあるのに、環境変数 `PKR_VAR_login_password` が未設定なら止まる（`ALLOW_TEMPLATE_MARKERS=1` なら、警告を出して目印を残したまま続ける）。値に改行があっても止まる。
+  7. `dist-src/` を確認し終えてから、`dist/` を削除して作り直し、各ファイルを F-102 の規則でコピーする。目印は、このとき F-107 で値に置き換える。
+  8. F-103 で VDI を作る。
+  9. VDI と `dist-src/` の全ファイルの `SHA256SUMS` を作る（置き換えた後のファイルから作る）。
+  10. VDI、`dist-src/` の全ファイル、`SHA256SUMS` を `zip -9` でまとめる。
+  11. F-104 でサイズを表示する。
 - **事前条件**: qcow2 がある。`dist-src/` のファイル名に空白を含まない（ファイル一覧を空白区切りで扱うため）。
 - **事後条件**: `dist/` に `vm.vdi`、変換済みの `dist-src/` のファイル、`SHA256SUMS`、`<DIST_NAME>-virtualbox.zip` がある。
 - **ログ**: 開始時と終了時のファイルシステムの空き、VDI 変換と zip の所要時間。WSL での空きは論理値なので、実ディスクの残量は `build.sh` の `[disk]` 行を見る。
@@ -90,6 +94,7 @@ related_documents:
 | その他           | そのままコピー                 | 変換の対象外                                                   |
 
 - **変換規則**: 元ファイルに BOM や CR があっても、先に取り除いてから付け直す。同じ入力からは常に同じ出力になる。
+- **初期パスワードの目印**: 目印を含むファイルは、F-107 で値に置き換えてから変換する。目印を含まないファイルの変換は変わらない。
 - **事前条件**: `*.bat` に ASCII 以外の文字が無い。あれば止まる。
 
 #### 機能契約（機能ID: F-103）
@@ -104,15 +109,41 @@ related_documents:
   - zip の圧縮率
   - 利用者が導入するときのピーク容量の目安。zip + 展開した VDI + VM フォルダへのクローンで、`zip + VDI × 2` として計算する。
 
+#### 機能契約（機能ID: F-106）
+
+- **機能概要**: `project.env` の値と、案件で書き換えるファイルの値を突き合わせる。同じ値が複数のファイルに書かれていて、食い違っても配布後まで気づけないためである。`make-dist.sh` が配布物を作る前に呼ぶほか、`bash scripts/check-project.sh` で単独でも実行できる。
+
+| 確認する値 | `project.env` | 突き合わせる先 |
+| :--- | :--- | :--- |
+| 案件名 | `PROJECT_NAME` | `dist-src/vm.ps1` の `$VmName`、`packer/cloud-init/meta-data` の `local-hostname` |
+| 配布 VM のメモリ | `DIST_VM_MEMORY_MB` | `vm.ps1` の `$MemoryMB`、README.txt の「VM に N GB を割り当てます」（N × 1024 が MB と等しいこと。N は小数でもよい） |
+| 配布 VM の CPU 数 | `DIST_VM_CPUS` | `vm.ps1` の `$Cpus` |
+| ポート | なし（`vm.ps1` の `$PortDefs` が正本） | README.txt のポート表に、`$PortDefs` の各行の表示名（`Label`）と PC 側ポート（`HostPort`）の行（`\| 表示名 \| ポート \| ... \|`）がある |
+
+- **読み取り**: 文字列の照合で読み取る。書式を変えると読み取れなくなるため、読み取れない項目も「確認できない」として止める（見落とさないため）。`vm.ps1` と `meta-data` の該当行には、書式を保つ注記がある。
+- **`ALLOW_TEMPLATE_MARKERS=1`**: README.txt のメモリの記載に雛形マーカー（`TEMPLATE:`）が残っている場合は、確認せずに警告にする。
+- **事後条件**: すべて一致すれば 0。食い違い、または確認できない項目が 1 件でもあれば 1 を返す。一致した項目と食い違った項目を、すべて表示する。ファイルは変更しない。
+- **確認しないもの**: `provision-app.sh` の `podman run -p` とポートの対応（案件のアプリ次第のため）。ビルドした初期パスワードと README.txt の値の一致（F-107 を参照）。
+
+#### 機能契約（機能ID: F-107）
+
+- **機能概要**: `dist-src/` のファイルにある初期パスワードの目印（`@@LOGIN_PASSWORD@@`）を、環境変数 `PKR_VAR_login_password` の値に置き換えてコピーする。初期パスワードは認証情報なので、リポジトリのファイルには書かない（`AGENTS.md`「守ること」1）。
+- **置換の方法**: 値は `awk` へ環境変数で渡す。コマンドラインに出ず、`/`、`&`、`\`、引用符などの記号が入っていても、文字列としてそのまま置き換わる。
+- **事前条件**: 値に改行を含まない。目印があるのに値が未設定なら、F-105 の手順 6 で止まっている。
+- **事後条件**: 配布物の README.txt に、値がそのまま入る（BOM 付き・CRLF）。置き換えたファイル名だけをログに出し、値は表示しない。`dist-src/` のファイルは変更しない。
+- **確認できないこと**: この値が、イメージに焼き込んだ値と同じか。同じ環境変数を `build` と `dist` の両方に渡す運用で担保する。
+
 ### 2.3 入力 DTO スキーマ・パラメータ仕様
 
 | パラメータ名               | データ型 | 必須性 | 既定値                            | 制約・用途                                         |
 | :------------------------- | :------- | :----: | :-------------------------------- | :------------------------------------------------- |
-| `DIST_NAME`                | 文字列   | 任意   | `app-vm`                          | `TEMPLATE:`。zip の名前の先頭（案件名にする）      |
+| `DIST_NAME`                | 文字列   | 任意   | `PROJECT_NAME`                    | zip の名前の先頭。既定は `project.env` の案件名（F-011） |
 | `DIST`                     | パス     | 任意   | `dist`                            | 出力先                                             |
 | `SRC`                      | パス     | 任意   | `output/` 直下の最初の `*.qcow2`  | 入力の qcow2                                       |
 | `SUMMARY_ONLY`             | `0`/`1`  | 任意   | `0`                               | `1` で既存の成果物のサイズ表示だけを行う           |
-| `ALLOW_TEMPLATE_MARKERS`   | `0`/`1`  | 任意   | `0`                               | `1` で F-101 を警告にする                          |
+| `ALLOW_TEMPLATE_MARKERS`   | `0`/`1`  | 任意   | `0`                               | `1` で F-101 と、F-106 のメモリの記載、初期パスワードの未設定を、警告にする   |
+| `PKR_VAR_login_password`   | 文字列   | 目印があれば必須 | なし              | 配布 VM の初期パスワード。`dist-src/` の目印の置換値（F-107）。ファイルには書かない |
+| `PROJECT_NAME`、`DIST_VM_MEMORY_MB`、`DIST_VM_CPUS` | 文字列・整数 | 必須 | なし | `project.env` の値（F-011）。F-106 が `dist-src/` などと突き合わせる |
 | `dist-src/*`               | ファイル | 必須   | なし                              | 配布物に入る管理スクリプトと説明                   |
 
 ### 2.4 出力 DTO スキーマ・戻り値仕様
@@ -134,7 +165,7 @@ related_documents:
 ### 3.1 処理フロー・シーケンス / 状態遷移図
 
 - **図の正本**: フローチャート。判定条件は 3.2 の表を正本とする。
-- **対象機能ID**: F-101〜F-105
+- **対象機能ID**: F-101〜F-107
 
 ```mermaid
 flowchart TD
@@ -145,10 +176,16 @@ flowchart TD
     Summary -->|"いいえ"| Tools{"qemu-img と zip がある"}
     Tools -->|"無い"| ErrTools["エラー終了"]
     Tools -->|"ある"| Marker{"dist-src に TEMPLATE: がある"}
-    Marker -->|"無い"| Copy
+    Marker -->|"無い"| Check
     Marker -->|"ある"| Allow{"ALLOW_TEMPLATE_MARKERS=1"}
     Allow -->|"いいえ"| ErrMarker["エラー終了: 埋めてから実行"]
-    Allow -->|"はい"| Copy["dist/ を作り直し、Windows 向けに変換してコピー"]
+    Allow -->|"はい"| Check{"project.env と dist-src などの値が一致"}
+    Check -->|"食い違う・読めない"| ErrCheck["エラー終了: NG の項目を直す"]
+    Check -->|"一致"| Pw{"初期パスワードの目印があり、環境変数が未設定"}
+    Pw -->|"いいえ"| Copy["dist/ を作り直し、Windows 向けに変換してコピー（目印は値に置き換え）"]
+    Pw -->|"はい"| PwAllow{"ALLOW_TEMPLATE_MARKERS=1"}
+    PwAllow -->|"いいえ"| ErrPw["エラー終了: 環境変数で渡す"]
+    PwAllow -->|"はい"| Copy
     Copy --> Bat{"bat に ASCII 以外がある"}
     Bat -->|"ある"| ErrBat["エラー終了"]
     Bat -->|"無い"| Vdi["qcow2 から VDI へ変換"]
@@ -169,6 +206,11 @@ flowchart TD
 | 入力確認     | `SUMMARY_ONLY=1`         | 終了           | 環境変数                                       | サイズ表示のみ                         |
 | マーカー確認 | 見つかった               | 失敗           | `ALLOW_TEMPLATE_MARKERS` が `1` ではない       | 該当行を表示                           |
 | マーカー確認 | 見つかった               | 変換           | `ALLOW_TEMPLATE_MARKERS=1`                     | 警告を表示                             |
+| 案件設定の確認 | 食い違う、または読めない | 失敗 | F-106 が 1 を返す | NG の項目を表示。`dist/` は作らない |
+| 案件設定の確認 | 一致 | 次の確認 | F-106 が 0 を返す | 一致した項目を表示 |
+| 初期パスワード | 目印があり、値が未設定 | 失敗 | `ALLOW_TEMPLATE_MARKERS` が `1` ではない | 環境変数で渡すよう表示。`dist/` は作らない |
+| 初期パスワード | 目印があり、値が未設定 | 変換 | `ALLOW_TEMPLATE_MARKERS=1` | 警告を表示。目印を残す |
+| 初期パスワード | 値に改行がある | 失敗 | `PKR_VAR_login_password` が改行を含む | エラーを表示。`dist/` は作らない |
 | 変換         | bat に ASCII 以外        | 失敗           | `LC_ALL=C grep` で 0x80〜0xFF を検出           | 対象ファイルを表示。`dist/` は作りかけ |
 | 変換以降     | 各コマンドが成功         | 次の処理       | `set -eu` の終了コード                         | 所要時間を表示                         |
 
@@ -183,6 +225,9 @@ flowchart TD
 | qcow2 が無い             | `output/*.qcow2` が見つからない           | 手動   | 先に `./build.sh build` を実行する                        | `dist/` は変更しない           |
 | ツールが無い             | `qemu-img` または `zip` が無い            | 手動   | ビルダー内で実行する（`install-builder-deps.sh` が導入） | `dist/` は変更しない           |
 | 雛形マーカーが残っている | `dist-src/` に `TEMPLATE:` がある         | 手動   | 案件向けに埋める。雛形の確認だけなら `ALLOW_TEMPLATE_MARKERS=1` | `dist/` は変更しない     |
+| 案件設定が食い違っている | F-106 が NG を返す | 手動 | 表示された NG の値を、`project.env` と `vm.ps1`・README.txt・`meta-data` で揃える | `dist/` は変更しない |
+| 初期パスワードが渡されていない | 目印があるのに `PKR_VAR_login_password` が空 | 手動 | イメージに焼き込んだ値と同じ値を、環境変数で渡す。雛形の確認だけなら `ALLOW_TEMPLATE_MARKERS=1` | `dist/` は変更しない |
+| 初期パスワードに改行がある | `PKR_VAR_login_password` が改行を含む | 手動 | 改行を含まない値にする | `dist/` は変更しない |
 | bat に日本語がある       | ASCII 以外の文字を検出                    | 手動   | bat を ASCII だけで書き直す                              | 作りかけの `dist/` が残る      |
 | 変換・圧縮の失敗         | `qemu-img`、`sha256sum`、`zip` の非 0 終了 | 手動   | ディスクの空きを確認して再実行する                       | 作りかけの `dist/` が残る      |
 
@@ -199,11 +244,14 @@ flowchart TD
 | TR-101 | F-101      | `dist-src/` にマーカーが残っていれば止まり、`ALLOW_TEMPLATE_MARKERS=1` なら続く | 異常 / 正常 | TC-012        |
 | TR-102 | F-102      | 配布物の `*.ps1`・`*.txt` は BOM 付き・CRLF、`*.bat` は BOM なし・CRLF          | 正常     | TC-013           |
 | TR-103 | F-105      | zip に VDI・`dist-src/` の全ファイル・`SHA256SUMS` が入り、照合が通る          | 正常     | TC-014           |
+| TR-104 | F-106 | `project.env` と `vm.ps1`・README.txt・`meta-data` の値が食い違うと、`dist/` を作らずに止まる。一致すれば進む。読み取れない項目も止まる | 正常 / 異常 | TC-023、TC-024 |
+| TR-105 | F-107 | 初期パスワードが README.txt にそのまま入る（記号・日本語を含んでも）。他のファイルとログには出ない。未設定・改行入りは止まる | 正常 / 異常 | TC-025 |
+| TR-106 | F-105 | zip の名前が案件名から決まる（`PROJECT_NAME` を変えると変わる） | 正常 | TC-024 |
 
 ### 5.2 適用する品質ゲート
 
 - **品質ゲートの正本**: [VMT-ENV-001](../setup/VMT-ENV-001_環境・開発基盤仕様書.md) の 4.4
-- **適用するゲートID**: QG-001、QG-005
+- **適用するゲートID**: QG-001、QG-005、QG-007
 
 ---
 
@@ -228,3 +276,4 @@ flowchart TD
 | 版数    | 改訂日     | 変更者             | 変更内容・変更理由 (Why)                       |
 | :------ | :--------- | :----------------- | :--------------------------------------------- |
 | Rev.1.0 | 2026-12-02 | プロジェクトチーム | 新規作成（初版制定）。実装から振る舞いを起こした |
+| Rev.1.1 | 2026-12-03 | プロジェクトチーム | 案件設定との食い違いの確認（F-106）と、初期パスワードの差し込み（F-107）を追加（#3） |

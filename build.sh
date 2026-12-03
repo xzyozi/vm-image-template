@@ -11,30 +11,53 @@
 #   ./build.sh netcheck   # 必要な外部サイトへ（ビルダー内から）到達できるか診断
 #
 # 環境変数:
+#   案件の値     : project.env を scripts/project-env.sh が読み込む（環境変数が優先）
 #   プロキシ     : scripts/proxy-env.sh が実行環境にある設定を自動で拾う
 #   ACCELERATOR  : kvm(既定) / tcg（KVM 無し。極端に遅い）
 #   NEED_GB      : ディスク残量チェックの必要量(GB)。FORCE=1 で不足時も続行
 #   PACKER_LOG   : 1 で Packer の詳細ログ
 #   PKR_VAR_*    : Packer 変数の上書き（例: PKR_VAR_cpus=8）。すべてコンテナへ引き継ぐ
+#   PKR_VAR_login_password : 配布 VM の初期パスワード（build と dist で必須。ファイルには書かない）
+#
+# 例:
+#   export PKR_VAR_login_password='...'
+#   ./build.sh build && ./build.sh dist
 #
 # CI（.gitlab-ci.yml）は Docker を使わず、同じスクリプト群を直接呼ぶ。
 # =============================================================================
 set -eu
 cd "$(dirname "$0")"
 
-# TEMPLATE: ビルダーイメージ名（同じホストで複数の案件を扱うなら案件名を付ける）
-BUILDER_IMAGE="${BUILDER_IMAGE:-vm-builder:local}"
+# 案件ごとの値（project.env）を読み込む。PKR_VAR_* は export され、下で Packer のコンテナへ引き継ぐ。
+# ビルダーのイメージ名（BUILDER_IMAGE）は案件名から決まる（同じホストで複数の案件を扱えるように）。
+. scripts/project-env.sh
 
 . scripts/hostdisk.sh    # 実ディスク残量の確認（WSL では C: を見る）
 . scripts/proxy-env.sh   # PROXY_URL / NO_PROXY_LIST を実行環境の変数から解決
 ACCELERATOR="${ACCELERATOR:-kvm}"
 CMD="${1:-build}"
 
+# 初期パスワードは認証情報なので、ファイルに書かず環境変数で渡す（CI では CI/CD 変数）。
+# build ではイメージに焼き込み、dist では README.txt に差し込む。未設定なら、時間のかかる処理の前に止める。
+# 雛形自体の動作確認（ALLOW_TEMPLATE_MARKERS=1）の dist では、README.txt の目印を置き換えずに残す
+need_login_password() {
+    if [[ -z "${PKR_VAR_login_password:-}" ]]; then
+        echo "ERROR: PKR_VAR_login_password が未設定です。配布 VM の初期パスワードを環境変数で渡してください（ファイルには書きません）。" >&2
+        echo "       例: export PKR_VAR_login_password='...'" >&2
+        exit 1
+    fi
+}
+case "$CMD" in
+  build) need_login_password ;;
+  dist)  [[ "${ALLOW_TEMPLATE_MARKERS:-0}" == "1" ]] || need_login_password ;;
+esac
+
 # Packer 変数は環境変数（PKR_VAR_*）で渡す。プロキシの値をコマンドライン（ps で見える）に出さないため
 export PKR_VAR_proxy_url="$PROXY_URL" PKR_VAR_no_proxy="$NO_PROXY_LIST" PKR_VAR_accelerator="$ACCELERATOR"
 
+# PACKER_VERSION は project.env にあれば引き継ぐ（無ければ install-builder-deps.sh の既定値）
 docker build -t "$BUILDER_IMAGE" \
-    --build-arg http_proxy --build-arg https_proxy --build-arg no_proxy .
+    --build-arg http_proxy --build-arg https_proxy --build-arg no_proxy --build-arg PACKER_VERSION .
 [[ "$CMD" == "image" ]] && exit 0
 
 # -e 変数名 だけを書くと、値はこのシェルの環境から引き継がれる（値がコマンドラインに出ない）
@@ -45,6 +68,7 @@ RUN=(docker run --rm
      -e PACKER_LOG="${PACKER_LOG:-0}"
      -e http_proxy -e https_proxy -e HTTP_PROXY -e HTTPS_PROXY -e no_proxy -e NO_PROXY
      -e PROXY_URL -e NO_PROXY_LIST
+     -e PROJECT_NAME -e DIST_VM_MEMORY_MB -e DIST_VM_CPUS
      -e DIST_NAME -e SUMMARY_ONLY -e ALLOW_TEMPLATE_MARKERS)
 # Packer 変数（PKR_VAR_*）はホストにあるものをすべて引き継ぐ。CI と同じく、export するだけで
 # packer/rocky8.pkr.hcl の既定値を上書きできるようにするため（例: PKR_VAR_login_password）
@@ -64,7 +88,8 @@ case "$CMD" in
     "${RUN[@]}" --device /dev/kvm "$BUILDER_IMAGE" bash -c 'ls -l /dev/kvm && qemu-system-x86_64 -accel help'
     ;;
   validate)
-    "${RUN[@]}" "$BUILDER_IMAGE" bash -c "packer init packer && packer validate -var output_directory=/tmp/validate-out packer"
+    # validate は値を使わない。login_password には既定値が無いので、未設定なら仮の値で通す
+    "${RUN[@]}" "$BUILDER_IMAGE" bash -c 'packer init packer && PKR_VAR_login_password="${PKR_VAR_login_password:-validate-only}" packer validate -var output_directory=/tmp/validate-out packer'
     ;;
   build)
     check_host_disk "${NEED_GB:-10}" "packer build（アプリ部分を有効にした場合は入力ファイルと VM の容量を足す）" || exit 1

@@ -9,7 +9,8 @@
 # =============================================================================
 set -eu
 
-# TEMPLATE: Packer のバージョン。更新時は https://releases.hashicorp.com/packer/ で確認する
+# Packer のバージョンの既定値。案件で変えるときは、project.env の PACKER_VERSION で上書きする
+# （このファイルは編集しない）。更新時は https://releases.hashicorp.com/packer/ で確認する
 PACKER_VERSION="${PACKER_VERSION:-1.16.2}"
 
 export DEBIAN_FRONTEND=noninteractive

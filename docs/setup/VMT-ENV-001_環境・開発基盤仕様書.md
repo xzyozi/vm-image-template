@@ -5,7 +5,7 @@ document_number: "VMT-ENV-001"
 document_role: "normative"
 ssot_scope: "environment"
 status: "draft"
-version: "1.1"
+version: "1.2"
 created_at: "2026-12-02"
 updated_at: "2026-12-03"
 author: "プロジェクトチーム"
@@ -116,7 +116,7 @@ related_documents:
 | `kvm-check`   | check    | `/dev/kvm`、QEMU のアクセラレーター、CPU・メモリ・ディスク、`packer validate` | 止めない     |
 | `build-image` | build    | KVM が使えなければ tcg に切り替えてビルドし、`make-dist.sh` まで行う    | パイプラインが失敗 |
 
-`.builder` の `before_script` で、プロキシの解決、ビルダーの導入、キャッシュ先と Packer 変数の設定を行う。キャッシュのキーは `packer`、対象は `.cache/`。
+`.builder` の `before_script` で、プロキシの解決、案件ごとの値（`project.env`）の読み込み、ビルダーの導入、キャッシュ先と Packer 変数の設定を行う。`build-image` は、`PKR_VAR_login_password` が未設定なら、長いビルドの前に止まる。`kvm-check` の `packer validate` は、未設定なら仮の値で通す。キャッシュのキーは `packer`、対象は `.cache/`。
 
 **GitHub Actions（`.github/workflows/`）**: 文書の検証（`validate-docs.yml`）と Mermaid 図の検証（`validate-mermaid.yml`）。`main` と `develop` への push と PR で、対象ファイルが変わったときに動く。案件を GitLab に置いた場合は動かない。
 
@@ -128,8 +128,9 @@ related_documents:
 | QG-002   | 静的解析（PowerShell） | `dist-src/vm.ps1` を UTF-8 として PowerShell のパーサーで解析する                    | `vm.ps1` を変えたとき                       | パースエラー 0 件                                           |
 | QG-003   | 文書の検証           | `python .github/scripts/validate_docs.py docs README.md`、または `validate-docs.yml`    | `docs/` か `README.md` を変えたとき         | エラー 0 件（警告は可）                                     |
 | QG-004   | 図の検証             | `validate-mermaid.yml`（GitHub のみ）                                                 | Mermaid 図を含む文書を変えたとき            | 全図のレンダリングに成功                                    |
-| QG-005   | 実ビルド             | `./build.sh netcheck` → `./build.sh build` → `./build.sh dist`、または CI `build-image` | VM 定義・プロビジョニング・`make-dist.sh` を変えたとき | 各コマンドが 0 で終わり、`dist/` に配布 zip がある |
+| QG-005   | 実ビルド             | `./build.sh netcheck` → `./build.sh build` → `./build.sh dist`（`PKR_VAR_login_password` を設定しておく）、または CI `build-image` | VM 定義・プロビジョニング・`make-dist.sh` を変えたとき | 各コマンドが 0 で終わり、`dist/` に配布 zip がある |
 | QG-006   | 手動確認（配布物）   | [VMT-OP-002](../how-to/VMT-OP-002_配布VM操作手順書.md) の手順を VirtualBox の PC で行う | `dist-src/` か配布物の中身を変えたとき     | install → SSH ログイン → stop → start → remove（N で中止して VM が動いたまま、y で削除）がすべて期待どおり |
+| QG-007   | 案件設定の確認       | `bash scripts/check-project.sh`（雛形のままなら `ALLOW_TEMPLATE_MARKERS=1` を付ける）。`make-dist.sh` も、配布物を作る前に実行する | `project.env`、`dist-src/vm.ps1`、`dist-src/README.txt`、`packer/cloud-init/meta-data` を変えたとき | 終了コード 0（案件名・配布 VM の資源・ポートが、各ファイルと一致する） |
 
 QG-002 は、Windows PowerShell 5.1 でファイルをそのまま解析すると、BOM が無いため日本語を誤読してエラーになる。UTF-8 として読み込んでから解析するか、PowerShell 7（`pwsh`）を使う。
 
@@ -138,12 +139,13 @@ QG-002 は、Windows PowerShell 5.1 でファイルをそのまま解析する�
 | 設定                      | 供給元                                                         | 扱い                                                              |
 | :------------------------ | :------------------------------------------------------------- | :---------------------------------------------------------------- |
 | プロキシ                  | `PROXY_URL`、または `https_proxy` などの実行環境の変数         | リポジトリに書かない。認証付きなら CI/CD 変数を Masked にする。表示は `***@` で伏せる |
+| 案件ごとの値              | `project.env`（リポジトリ直下）                                | 案件名、配布 VM の資源、Packer 変数の上書き、`PACKER_VERSION`。環境変数が先に設定されていれば、そちらが優先される。認証情報は書かない（認証情報らしい名前は、読み込み時に止まる） |
 | Packer 変数               | 環境変数 `PKR_VAR_<名前>`                                      | コマンドラインに出さない。`proxy_url` と `login_password` は sensitive |
-| 配布 VM の初期パスワード  | Packer 変数 `login_password`                                   | 雛形の既定値は仮の値。案件で決め、`dist-src/README.txt` に書く。配布先で変更する前提 |
+| 配布 VM の初期パスワード  | 環境変数 `PKR_VAR_login_password`（CI では CI/CD 変数を Masked にする） | ファイルに書かない。Packer 変数 `login_password` に既定値を置かず、未設定のビルドは止まる。利用者向けの README.txt には目印 `@@LOGIN_PASSWORD@@` を書き、`make-dist.sh` が配布物を作るときに値へ置き換える。配布先で変更する前提 |
 | AWS の認証情報            | ローカルは `AWS_PROFILE`、CI は `AWS_ACCESS_KEY_ID` と `AWS_SECRET_ACCESS_KEY` | CI/CD 変数を Masked / Protected にする                  |
 | ビルド中だけの SSH パスワード | `rocky8.pkr.hcl` と `cloud-init/user-data`                 | ビルド用 VM だけで使い、`cleanup.sh` が置き換える                 |
 
-Packer 変数は、ローカルでも CI でも環境変数 `PKR_VAR_<名前>` で上書きできる。`build.sh` はホストにある `PKR_VAR_*` をすべて `-e 変数名` でコンテナへ引き継ぐため、値はコマンドラインに出ない。CI ではジョブの環境変数がそのまま Packer に渡る。
+Packer 変数は、ローカルでも CI でも環境変数 `PKR_VAR_<名前>` で上書きできる。`build.sh` はホストにある `PKR_VAR_*` をすべて `-e 変数名` でコンテナへ引き継ぐため、値はコマンドラインに出ない。CI ではジョブの環境変数がそのまま Packer に渡る。`project.env` に書いた `PKR_VAR_*` も、同じ経路（`scripts/project-env.sh`）で渡り、環境変数が先に設定されていればそちらが優先される。
 
 ### 4.6 再現性・サプライチェーン
 
@@ -193,3 +195,4 @@ Packer 変数は、ローカルでも CI でも環境変数 `PKR_VAR_<名前>` �
 | :------ | :--------- | :----------------- | :--------------------------------------------- |
 | Rev.1.0 | 2026-12-02 | プロジェクトチーム | 新規作成（初版制定）。実装から環境の条件を起こした |
 | Rev.1.1 | 2026-12-03 | プロジェクトチーム | ローカルでも `PKR_VAR_*` で Packer 変数を上書きできるようにした（#4） |
+| Rev.1.2 | 2026-12-03 | プロジェクトチーム | `project.env`、初期パスワードの渡し方、品質ゲート QG-007（案件設定の確認）を追加（#3） |

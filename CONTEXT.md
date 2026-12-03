@@ -125,7 +125,19 @@
 
 **定義**: 案件で埋める箇所を示すコメント。埋めたら消す。
 
-**ルール**: `dist-src/` に残っていると `make-dist.sh` が止まる。文書（`*.md`）には付けない。
+**ルール**: `dist-src/` に残っていると `make-dist.sh` が止まる。文書（`*.md`）には付けない。案件で書き換えない既定値（Packer 変数など）には付けず、`project.env` で上書きする。
+
+### 案件設定（`project.env`）
+
+**定義**: 案件ごとに変える値（案件名、配布 VM の資源、Packer 変数の上書き）を集めた、リポジトリ直下のファイル。`scripts/project-env.sh` が読み込む。
+
+**ルール**: 環境変数が先に設定されていれば、そちらを優先する。認証情報は書かない（認証情報らしい名前は、読み込み時に止まる）。`dist-src/` などにも同じ値を書く箇所があり、食い違うと `make-dist.sh` が止まる（`scripts/check-project.sh`）。
+
+### 初期パスワード
+
+**定義**: 配布 VM の `rocky` ユーザーの初期パスワード。Packer 変数 `login_password`（環境変数 `PKR_VAR_login_password`）で渡し、イメージに焼き込む。
+
+**ルール**: ファイルには書かない（`project.env` にも書かない）。`dist-src/README.txt` には目印 `@@LOGIN_PASSWORD@@` を書き、`make-dist.sh` が配布物を作るときに、同じ値へ置き換える。
 
 ### 開発者 / 利用者
 

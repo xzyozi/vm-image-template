@@ -5,7 +5,7 @@ document_number: "VMT-BD-001"
 document_role: "normative"
 ssot_scope: "system_architecture"
 status: "draft"
-version: "1.1"
+version: "1.2"
 created_at: "2026-12-02"
 updated_at: "2026-12-03"
 author: "プロジェクトチーム"
@@ -130,7 +130,7 @@ flowchart LR
 | :--------------- | :------------------- | :------------------------------------------------------------------------------------------------- | :--------------------------------------------------------------------------- | :------- | :------------- |
 | C-001            | ビルドの入口         | サブコマンドに応じてビルダーを用意し、Packer・診断・配布物の生成を呼ぶ。CI のジョブを定義する       | C-002〜C-004、C-008 を呼ぶ / `build.sh <サブコマンド>`、CI のジョブ          | 汎用・一部固有 | [VMT-DD-001](./VMT-DD-001_イメージビルド詳細設計書.md) |
 | C-002            | ビルダーの導入       | Packer（チェックサム照合）、QEMU、xorriso、zip などを導入する                                       | 外部サイトに依存 / `install-builder-deps.sh`、`Dockerfile`                    | 汎用     | [VMT-DD-001](./VMT-DD-001_イメージビルド詳細設計書.md) |
-| C-003            | 実行環境の解決と診断 | プロキシを実行環境から拾う。実ディスク残量と外部サイトへの到達性を確認する                         | C-001 と C-002 が読み込む / `proxy-env.sh`、`check_host_disk`、`net-check.sh` | 汎用・一部固有 | [VMT-DD-001](./VMT-DD-001_イメージビルド詳細設計書.md) |
+| C-003            | 実行環境の解決と診断 | プロキシと案件ごとの値（`project.env`）を読み込む。実ディスク残量と外部サイトへの到達性、案件設定と `dist-src/` などの食い違いを確認する                         | C-001、C-002、C-008 が読み込む / `proxy-env.sh`、`project-env.sh`、`check_host_disk`、`net-check.sh`、`check-project.sh` | 汎用・一部固有 | [VMT-DD-001](./VMT-DD-001_イメージビルド詳細設計書.md) |
 | C-004            | VM 定義              | ベースイメージ、ビルド用 VM の資源、プロビジョニングの順序、成果物の名前を定める                   | C-005〜C-007 を順に実行 / Packer 変数                                        | 一部固有 | [VMT-DD-001](./VMT-DD-001_イメージビルド詳細設計書.md) |
 | C-005            | 基盤フェーズ         | podman、タイムゾーン、ロケール、コンテナネットワークを用意する                                     | C-004 から呼ばれる / 環境変数 `PROVISION_*`                                  | 汎用     | [VMT-DD-001](./VMT-DD-001_イメージビルド詳細設計書.md) |
 | C-006            | アプリフェーズ       | 案件のアプリを導入する。入力ファイルを S3 から取得する（任意）                                     | C-005 の後に C-004 から呼ばれる（既定は無効）                                | 固有     | [VMT-DD-001](./VMT-DD-001_イメージビルド詳細設計書.md) |
@@ -186,6 +186,7 @@ flowchart LR
 - **機密情報・監査ログ方針**:
   - プロキシの URL は表示時に `user:pass@` を `***@` に伏せる。Packer 変数 `proxy_url` と `login_password` は `sensitive` にする。
   - 値は環境変数（`PKR_VAR_*`、`docker run -e 変数名`）で渡し、コマンドラインに出さない。
+  - 配布 VM の初期パスワードは、リポジトリのファイル（`project.env`、Packer 変数の既定値、README.txt）に書かない。環境変数 `PKR_VAR_login_password`（CI では CI/CD 変数）で渡し、README.txt には目印だけを書く。配布物を作るときに、`make-dist.sh` が目印を値に置き換える。認証情報らしい名前を `project.env` に書くと、読み込み時に止まる。
   - 配布イメージからは、プロキシ設定、シェル履歴、ログ、`dnf` のキャッシュ、SSH ホスト鍵、`machine-id` を消す。
 
 ---
@@ -198,16 +199,17 @@ flowchart LR
   - ビルダーの導入物を増やすときは `install-builder-deps.sh` に足し、ローカルと CI の両方がそれを使う形を保つ。
   - 新しい処理は冪等にし、成否を終了コードだけでなく結果の状態で判定する。
 - **仕様の決定権 (SSOT)**: 構成と境界は本書、各スクリプトの振る舞いは詳細設計書、判断の理由は [設計の考え方](../PRINCIPLES.md) を正本とする。文書全体の分類とライフサイクルは [`docs/README.md`](../README.md) を参照する。
-- **変更影響の確認方法**: 次の値は複数のファイルにまたがるため、片方だけ変えない。
+- **変更影響の確認方法**: 案件ごとの値は、リポジトリ直下の `project.env` にまとめる（環境変数が優先される。認証情報は書かない）。次の値は複数のファイルにまたがるため、片方だけ変えない。
 
 | 値                        | 揃えるファイル                                                                     |
 | :------------------------ | :--------------------------------------------------------------------------------- |
-| 転送するポート            | `dist-src/vm.ps1` の `$PortDefs`、`provision-app.sh` の `podman run -p`、`dist-src/README.txt` |
+| 転送するポート            | `dist-src/vm.ps1` の `$PortDefs`（正本）と `dist-src/README.txt` のポート表。`make-dist.sh` が突き合わせ、食い違えば止まる。`provision-app.sh` の `podman run -p` は確認しないので、手で揃える |
 | VDI のファイル名          | `scripts/make-dist.sh` の `VDI_NAME`、`dist-src/vm.ps1` の `DiskFile` の既定値      |
-| 配布 VM の資源            | `dist-src/vm.ps1` の `MemoryMB` と `Cpus`、`dist-src/README.txt` の推奨スペック     |
-| 初期パスワード            | Packer 変数 `login_password`、`dist-src/README.txt`                                |
+| 配布 VM の資源            | `project.env` の `DIST_VM_MEMORY_MB`・`DIST_VM_CPUS`（正本）と、`dist-src/vm.ps1` の `MemoryMB`・`Cpus`、`dist-src/README.txt` の「VM に N GB を割り当てます」。`make-dist.sh` が突き合わせ、食い違えば止まる     |
+| 初期パスワード            | 環境変数 `PKR_VAR_login_password` だけ（ファイルには書かない）。README.txt の `@@LOGIN_PASSWORD@@` は、`make-dist.sh` が置き換える。イメージに焼き込んだ値との一致は確認できない                                |
 | コンテナネットワーク名    | Packer 変数 `network_name`（基盤とアプリの両フェーズへ渡す）。`provision-app.sh` の `podman run --net` はこの値を使う |
 | 確認する外部サイト        | `scripts/net-check.sh` の `CHECKS`（ゲストの `dnf` のミラー、使うコンテナレジストリ）。ベースイメージの取得先は `base_image_url` に自動で追従する |
+| 案件名                    | `project.env` の `PROJECT_NAME`（正本）と、`dist-src/vm.ps1` の `$VmName`、`packer/cloud-init/meta-data` の `local-hostname`。`make-dist.sh` が突き合わせ、食い違えば止まる。qcow2 の名前、配布 zip の名前、ビルダーのイメージ名は、案件名から決まる |
 
 変更したら、該当する詳細設計書と [VMT-TEST-001](../test/VMT-TEST-001_雛形検証計画・結果報告書.md) の対応するケースを同じ変更で更新する。
 
@@ -233,3 +235,4 @@ flowchart LR
 | :------ | :--------- | :--------------- | :--------------------------------------------- |
 | Rev.1.0 | 2026-12-02 | プロジェクトチーム | 新規作成（初版制定）。実装から構成と境界を起こした |
 | Rev.1.1 | 2026-12-03 | プロジェクトチーム | ネットワーク名を Packer 変数に集約（#5）、ベースイメージの確認先を自動化（#7） |
+| Rev.1.2 | 2026-12-03 | プロジェクトチーム | 案件ごとの値を `project.env` に集め、`check-project.sh` で食い違いを確認する。初期パスワードをファイルに書かない方式にした（#3） |
