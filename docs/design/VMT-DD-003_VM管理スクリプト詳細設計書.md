@@ -5,9 +5,9 @@ document_number: "VMT-DD-003"
 document_role: "normative"
 ssot_scope: "module_behavior"
 status: "draft"
-version: "1.0"
+version: "1.1"
 created_at: "2026-12-02"
-updated_at: "2026-12-02"
+updated_at: "2026-12-03"
 author: "プロジェクトチーム"
 owner: "プロジェクトチーム"
 purpose: "配布物に同梱する vm.ps1 と bat について、利用者が使う操作・引数・VM の状態ごとの振る舞い・失敗時の後始末を定めるため"
@@ -132,10 +132,10 @@ related_documents:
 | パラメータ名      | データ型 | 必須性 | 既定値                        | バリデーション・制約                                        |
 | :---------------- | :------- | :----: | :---------------------------- | :---------------------------------------------------------- |
 | `-Action`         | 文字列   | 任意   | `install`                     | `install`、`start`、`stop`、`status`、`remove` のいずれか     |
-| `-VmName`         | 文字列   | 任意   | `app-vm`                      | `TEMPLATE:`。VirtualBox 上の表示名                          |
+| `-VmName`         | 文字列   | 任意   | `app-vm`                      | `TEMPLATE:`。VirtualBox 上の表示名。`project.env` の `PROJECT_NAME` と同じにする（`make-dist.sh` が確認する） |
 | `-DiskFile`       | パス     | 任意   | スクリプトと同じフォルダの `vm.vdi` | `install` でファイルが無ければ止まる                        |
-| `-MemoryMB`       | 整数     | 任意   | 4096                          | `TEMPLATE:`。`dist-src/README.txt` の推奨スペックと揃える    |
-| `-Cpus`           | 整数     | 任意   | 2                             | `TEMPLATE:`                                                 |
+| `-MemoryMB`       | 整数     | 任意   | 4096                          | `TEMPLATE:`。`project.env` の `DIST_VM_MEMORY_MB` と、`dist-src/README.txt` の「VM に N GB を割り当てます」と同じにする（`make-dist.sh` が確認する） |
+| `-Cpus`           | 整数     | 任意   | 2                             | `TEMPLATE:`。`project.env` の `DIST_VM_CPUS` と同じにする（`make-dist.sh` が確認する） |
 | `-Ports`          | 文字列   | 任意   | 空                            | `名前=ポート` をカンマ区切り。名前は `$PortDefs` の `Name`、ポートは 1〜65535。`install` 以外では警告して無視する |
 | `-Public`         | スイッチ | 任意   | 無し                          | 付けると 0.0.0.0 にバインドする                             |
 | `-Gui`            | スイッチ | 任意   | 無し                          | 付けると画面付きで起動する                                  |
@@ -152,6 +152,7 @@ related_documents:
 | `Hint`      | 書式     | 接続方法の表示。`{0}` がホスト名、`{1}` がポート                        |
 
 雛形の既定は `web`（8080 → 8080）と `ssh`（2222 → 22）。`ssh` は F-207 に使うため必須で、無ければ全操作が止まる。
+`Label` と `HostPort` は、README.txt のポート表（`| 表示名 | PC 側ポート | ... |`）に同じ値の行が無いと、`make-dist.sh` が止まる。1 行に 1 項目、`Label` と `HostPort` をこの順で書く書式を保つこと。
 
 ### 2.4 出力 DTO スキーマ・戻り値仕様
 
@@ -270,3 +271,4 @@ stateDiagram-v2
 | 版数    | 改訂日     | 変更者             | 変更内容・変更理由 (Why)                       |
 | :------ | :--------- | :----------------- | :--------------------------------------------- |
 | Rev.1.0 | 2026-12-02 | プロジェクトチーム | 新規作成（初版制定）。実装から振る舞いを起こした |
+| Rev.1.1 | 2026-12-03 | プロジェクトチーム | `VmName`・`MemoryMB`・`Cpus` を `project.env` と、ポートを README.txt と照合することを追記（#3） |

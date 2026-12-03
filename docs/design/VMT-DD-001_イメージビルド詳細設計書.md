@@ -5,7 +5,7 @@ document_number: "VMT-DD-001"
 document_role: "normative"
 ssot_scope: "module_behavior"
 status: "draft"
-version: "1.1"
+version: "1.2"
 created_at: "2026-12-02"
 updated_at: "2026-12-03"
 author: "プロジェクトチーム"
@@ -31,7 +31,7 @@ related_documents:
 開発者または CI が、同じスクリプト群で Rocky Linux 8 + podman の qcow2 を作る。対象は [VMT-BD-001](./VMT-BD-001_基本設計書.md) の C-001〜C-007 で、ファイルは次のとおり。
 
 - 入口: `build.sh`、`.gitlab-ci.yml`、`Dockerfile`
-- 準備・診断: `scripts/install-builder-deps.sh`、`scripts/proxy-env.sh`、`scripts/hostdisk.sh`、`scripts/net-check.sh`
+- 準備・診断: `scripts/install-builder-deps.sh`、`scripts/proxy-env.sh`、`scripts/project-env.sh`、`scripts/hostdisk.sh`、`scripts/net-check.sh`
 - VM 定義: `packer/rocky8.pkr.hcl`、`packer/cloud-init/`
 - ビルド用 VM 内: `scripts/provision-base.sh`、`scripts/provision-app.sh`、`scripts/cleanup.sh`
 - 入力ファイルの取得（任意）: `scripts/fetch-s3.sh`
@@ -64,6 +64,7 @@ related_documents:
 | F-008  | `provision-app.sh`                 | F-006（既定は無効）                 | `podman`                                                 |     同期      |   あり   | ビルド用 VM へのアプリ導入                          |   内部   |
 | F-009  | `cleanup.sh`                       | F-006 の最後                        | `chpasswd`、`cloud-init`、`fstrim`                       |     同期      |   あり   | ビルド用 VM の痕跡削除とログイン設定                |   内部   |
 | F-010  | `fetch-s3.sh`                      | 開発者（手動）                      | `aws s3 cp`、`aws s3 sync`                               |     同期      |   あり   | `files/` への書き込み（S3 は読み取りのみ）          |   内部   |
+| F-011  | `project-env.sh`（source）         | `build.sh`、CI、`make-dist.sh`、`net-check.sh`、`check-project.sh` | なし | 同期 | あり | 呼び出し元シェルの環境変数 | 内部 |
 
 F-001 の冪等性が条件付きなのは、`build` と `dist` が毎回 `output/`・`dist/` を作り直すためである。F-006 も `-force` で既存の出力を上書きする。
 
@@ -79,14 +80,16 @@ F-001 の冪等性が条件付きなのは、`build` と `dist` が毎回 `outpu
 | `netcheck`      | F-005 を実行                                                                           | なし               |
 | `kvmcheck`      | `/dev/kvm` を渡して `qemu-system-x86_64 -accel help` を実行                            | なし               |
 | `validate`      | `packer init` と `packer validate`（出力先は `/tmp/validate-out`）                     | なし               |
-| `build`（既定） | `output/` を削除して `packer init` と `packer build -force`。終了後に `output/` を表示 | F-004（既定 10GB） |
-| `dist`          | `make-dist.sh` を実行（[VMT-DD-002](./VMT-DD-002_配布物生成詳細設計書.md)）            | F-004（既定 6GB）  |
+| `build`（既定） | `output/` を削除して `packer init` と `packer build -force`。終了後に `output/` を表示 | 初期パスワードの確認、F-004（既定 10GB） |
+| `dist`          | `make-dist.sh` を実行（[VMT-DD-002](./VMT-DD-002_配布物生成詳細設計書.md)）            | 初期パスワードの確認（`ALLOW_TEMPLATE_MARKERS=1` なら省略）、F-004（既定 6GB）  |
 
 - **事前条件**: Docker が使える。`build` と `kvmcheck` では `/dev/kvm` にアクセスできる（`ACCELERATOR=tcg` なら `build` は不要）。
 - **事後条件**: `build` は `output/<image_name>` と `output/manifest.json` を作る。コンテナ内で作ったファイル（`output/`、`.cache/`、`dist/`）の所有者を、ホストのユーザーに戻す。
 - **タイムアウト / キャンセル**: 本体には無い。Packer の SSH 待ち（F-006）に従う。
 - **ログ**: Packer の詳細ログは `PACKER_LOG=1` で出す。プロキシの値はコマンドラインに出さず、`docker run -e 変数名` で環境から引き継ぐ。
 - **Packer 変数**: ホストにある `PKR_VAR_*` をすべて同じ方法（`-e 変数名`）でコンテナへ引き継ぐ。CI と同じく、export するだけで既定値を上書きできる。
+- **案件の値**: 起動の最初に F-011 で `project.env` を読み込む。ビルダーのイメージ名（`BUILDER_IMAGE`）は案件名から決まる。`PROJECT_NAME`、`DIST_VM_MEMORY_MB`、`DIST_VM_CPUS` もコンテナへ引き継ぐ。`PACKER_VERSION` があれば、ビルダーを作るときの build-arg として渡す。
+- **初期パスワード**: `build` と `dist` は、環境変数 `PKR_VAR_login_password` が未設定なら、`docker build` の前に止まる（`dist` は `ALLOW_TEMPLATE_MARKERS=1` のときだけ省略できる）。`validate` は値を使わないため、未設定なら仮の値で実行する。値は `-e 変数名` で渡し、コマンドラインに出さない。
 
 #### 機能契約（機能ID: F-002）
 
@@ -171,9 +174,20 @@ F-001 の冪等性が条件付きなのは、`build` と `dist` が毎回 `outpu
 - **機能概要**: `FILES` の各ファイルを `aws s3 cp` で、`INCLUDE_PATTERNS` に合うファイルを `aws s3 sync` で `files/` に取得する。S3 へは書き込まない。
 - **認証**: 実行環境に任せる。ローカルは `AWS_PROFILE`、CI は CI/CD 変数の `AWS_ACCESS_KEY_ID` と `AWS_SECRET_ACCESS_KEY`（Masked / Protected）。
 
+#### 機能契約（機能ID: F-011）
+
+- **機能概要**: 案件ごとの値（`project.env`）を読み込み、導出する値をそろえる。`build.sh`、CI の `.builder`、`make-dist.sh`、`net-check.sh`、`check-project.sh` が、同じ方法で使う（ローカルと CI で手順を分けないため）。
+- **規則**:
+  1. 環境変数が（空でなく）先に設定されていれば、`project.env` の値より優先する。CI/CD 変数や、`PKR_VAR_cpus=8 ./build.sh build` のような手元の指定で、上書きするため。
+  2. `project.env` の値は export する。`PKR_VAR_*` は、そのまま Packer に届く。
+  3. 案件名（`PROJECT_NAME`）から、次の既定値を導く。個別に指定されていればそちらを使う。`PKR_VAR_image_name` は `<案件名>-base.qcow2`、`DIST_NAME` は `<案件名>`、`BUILDER_IMAGE` は `<案件名>-builder:local`。
+- **事前条件**: `project.env` がある（既定はリポジトリ直下。`PROJECT_ENV_FILE` で変えられる）。改行は LF。`PROJECT_NAME` があり、英小文字・数字・`.`・`_`・`-` だけで、先頭は英小文字か数字（Docker のイメージ名にも使うため）。
+- **事後条件**: 上の変数が export されている。呼び出し元の `set -a` の状態は変えない。
+- **失敗**: 次のとき、理由を標準エラーに出して 1 を返す（`set -e` の呼び出し元は、そこで止まる）。ファイルが無い、CRLF 改行、`PROJECT_NAME` が無い・不正、認証情報らしい名前（`PASSWORD`、`PASSWD`、`SECRET`、`TOKEN`、`ACCESS_KEY`、`PRIVATE_KEY` を含む名前）が書かれている。
+
 ### 2.3 入力 DTO スキーマ・パラメータ仕様
 
-#### 環境変数（F-001、F-003〜F-005、F-010）
+#### 環境変数（F-001、F-003〜F-005、F-010、F-011）
 
 | パラメータ名              | データ型 |    必須性    | 既定値                | 制約・用途                                                |
 | :------------------------ | :------- | :----------: | :-------------------- | :-------------------------------------------------------- |
@@ -184,8 +198,12 @@ F-001 の冪等性が条件付きなのは、`build` と `dist` が毎回 `outpu
 | `NEED_GB`                 | 整数     |     任意     | build 10 / dist 6     | F-004 の必要量                                            |
 | `FORCE`                   | `0`/`1`  |     任意     | `0`                   | `1` で F-004 の不足を警告にする                           |
 | `PACKER_LOG`              | `0`/`1`  |     任意     | `0`                   | Packer の詳細ログ                                         |
-| `BUILDER_IMAGE`           | 文字列   |     任意     | `vm-builder:local`    | ビルダーイメージ名（`TEMPLATE:`）                         |
+| `BUILDER_IMAGE`           | 文字列   |     任意     | `<案件名>-builder:local`    | ビルダーイメージ名。案件名から決まる（F-011）                         |
 | `PACKER_VERSION`          | 版       |     任意     | スクリプトの既定値    | F-002 で導入する Packer の版                              |
+| `PKR_VAR_login_password`  | 文字列   | `build`・`dist` で必須 | なし | 配布 VM の初期パスワード。ファイルには書かない。`validate` は、未設定なら仮の値で通す |
+| `PROJECT_NAME`            | 文字列   | 必須（`project.env`） | なし | 案件名。英小文字・数字・`.`・`_`・`-` だけ（F-011） |
+| `DIST_VM_MEMORY_MB` / `DIST_VM_CPUS` | 整数 | `dist` で必須（`project.env`） | なし | 配布 VM の資源。`check-project.sh` が `vm.ps1`・README.txt と突き合わせる |
+| `PROJECT_ENV_FILE`        | パス     | 任意 | リポジトリ直下の `project.env` | 読み込むファイル（F-011） |
 | `S3_BUCKET` / `S3_PREFIX` | 文字列   | F-010 で必須 | なし                  | 取得元                                                    |
 | `AWS_REGION`              | 文字列   |     任意     | `ap-northeast-1`      | 取得元のリージョン                                        |
 | `AWS_PROFILE`             | 文字列   |     任意     | 空                    | ローカルの認証プロファイル                                |
@@ -196,20 +214,20 @@ F-001 の冪等性が条件付きなのは、`build` と `dist` が毎回 `outpu
 
 | パラメータ名          | データ型 | 既定値                                | 制約・用途                                                           |
 | :-------------------- | :------- | :------------------------------------ | :------------------------------------------------------------------- |
-| `base_image_url`      | URL      | Rocky 8.10 GenericCloud（2024-05-28） | `TEMPLATE:`。変えるときはチェックサムも変える                        |
+| `base_image_url`      | URL      | Rocky 8.10 GenericCloud（2024-05-28） | 変えるときはチェックサムも変える。案件では `project.env` の `PKR_VAR_base_image_url` で上書きする |
 | `base_image_checksum` | 文字列   | `sha256:` で始まる値                  | ベースイメージの照合                                                 |
-| `cpus` / `memory`     | 整数     | 4 / 4096                              | `TEMPLATE:`。ビルド用 VM の資源（MB）                                |
+| `cpus` / `memory`     | 整数     | 4 / 4096 | ビルド用 VM の資源（`memory` は MB）。案件では `project.env` の `PKR_VAR_cpus` などで上書きする |
 | `disk_size`           | 文字列   | `60G`                                 | 仮想ディスクの論理サイズ。qcow2 の実ファイルは使用量分だけ           |
 | `accelerator`         | 文字列   | `kvm`                                 | `kvm` または `tcg`                                                   |
 | `ssh_timeout`         | 期間     | `20m`                                 | tcg では長くする                                                     |
 | `proxy_url`           | URL      | 空                                    | sensitive。F-007 へ渡す                                              |
 | `no_proxy`            | 文字列   | `localhost,127.0.0.1`                 | F-007 へ渡す                                                         |
-| `timezone`            | 文字列   | `Asia/Tokyo`                          | `TEMPLATE:`。F-007 へ `TIMEZONE` として渡す                          |
-| `locale`              | 文字列   | `ja_JP.UTF-8`                         | `TEMPLATE:`。F-007 へ `LOCALE` として渡す                            |
-| `network_name`        | 文字列   | `app_net`                             | `TEMPLATE:`。F-007 と F-008 へ `NETWORK_NAME` として渡す             |
-| `login_password`      | 文字列   | 雛形の仮値                            | sensitive、`TEMPLATE:`。F-009 へ渡す。`dist-src/README.txt` と揃える |
+| `timezone`            | 文字列   | `Asia/Tokyo` | F-007 へ `TIMEZONE` として渡す。案件では `project.env` の `PKR_VAR_timezone` で上書きする |
+| `locale`              | 文字列   | `ja_JP.UTF-8` | F-007 へ `LOCALE` として渡す。案件では `project.env` の `PKR_VAR_locale` で上書きする |
+| `network_name`        | 文字列   | `app_net` | F-007 と F-008 へ `NETWORK_NAME` として渡す。案件では `project.env` の `PKR_VAR_network_name` で上書きする |
+| `login_password`      | 文字列   | なし（必須） | sensitive。既定値を置かない。環境変数 `PKR_VAR_login_password` で渡し、F-009 へ `VM_LOGIN_PASSWORD` として渡す。未設定のビルドは Packer が止まる |
 | `output_directory`    | パス     | `output`                              | 出力先                                                               |
-| `image_name`          | 文字列   | `app-vm-base.qcow2`                   | `TEMPLATE:`。出力ファイル名                                          |
+| `image_name`          | 文字列   | `app-vm-base.qcow2` | 出力ファイル名。`build.sh` と CI は、案件名から `<案件名>-base.qcow2` を渡す（F-011）。この既定値は、それを使わずに packer を直接実行したときだけ使われる |
 
 #### ビルド用 VM 内の環境変数（F-007〜F-009）
 
@@ -314,6 +332,8 @@ CI の `build-image` は、ビルダーコンテナを使わずにジョブコ�
 | `dnf install podman` の失敗 | F-007    | 3 回失敗                           | 自動 3 回 | VM 内のプロキシとミラーへの到達性を確認する              | 出力なし                 |
 | アプリフェーズが未実装      | F-008    | 雛形の冒頭で `exit 1`              |   なし    | `provision-app.sh` を実装してからマーカーの2行を消す     | 出力なし                 |
 | 初期パスワード未設定        | F-009    | `VM_LOGIN_PASSWORD` が空           |   なし    | Packer 変数 `login_password` を設定する                  | 出力なし                 |
+| 初期パスワードが渡されていない | F-001 | `build`・`dist` で `PKR_VAR_login_password` が空 | なし | 環境変数（CI では CI/CD 変数）で渡す。ファイルには書かない | 何も作らない |
+| 案件設定の不備 | F-011 | `project.env` が無い、CRLF 改行、`PROJECT_NAME` が無い・不正、認証情報らしい名前がある | なし | 表示された理由に従って `project.env` を直す | 何も作らない |
 | S3 の取得失敗               | F-010    | `aws` の非 0 終了                  |   手動    | 認証（`AWS_PROFILE` または CI/CD 変数）とパスを確認する  | 取得済みのファイルは残る |
 
 ---
@@ -333,6 +353,9 @@ CI の `build-image` は、ビルダーコンテナを使わずにジョブコ�
 | TR-007 | F-008        | 未実装のまま有効にしたビルドは失敗する                                          | 異常         | TC-009           |
 | TR-008 | F-003        | ログとコマンドラインに、プロキシの認証情報が出ない                              | セキュリティ | TC-010           |
 | TR-009 | F-009        | 配布 VM にパスワードで SSH ログインできる                                       | 正常         | TC-011           |
+| TR-010 | F-011 | `project.env` の値が export され、環境変数が優先され、案件名から既定値が導かれる。不正な `project.env`（案件名なし・大文字・CRLF・認証情報らしい名前）では止まる | 正常 / 異常 | TC-021 |
+| TR-011 | F-001 | ホストの `PKR_VAR_*` と案件の値（`PROJECT_NAME` など）が、コンテナへ引き継がれる（値はコマンドラインに出ない）。`PACKER_VERSION` は build-arg で渡る | 正常 | TC-022 |
+| TR-012 | F-001 | `build`・`dist` は、`PKR_VAR_login_password` が未設定なら、`docker` を呼ぶ前に止まる。`validate` は仮の値で通る | 異常 / 正常 | TC-026 |
 
 ### 5.2 適用する品質ゲート
 
@@ -363,3 +386,4 @@ CI の `build-image` は、ビルダーコンテナを使わずにジョブコ�
 | :------ | :--------- | :----------------- | :----------------------------------------------- |
 | Rev.1.0 | 2026-12-02 | プロジェクトチーム | 新規作成（初版制定）。実装から振る舞いを起こした |
 | Rev.1.1 | 2026-12-03 | プロジェクトチーム | Packer 変数の引き継ぎ（#4）、VM 内の設定値の受け渡し（#5）、ベースイメージの確認先の追従（#7）を反映 |
+| Rev.1.2 | 2026-12-03 | プロジェクトチーム | `project.env` の読み込み（F-011）、`build.sh` の初期パスワード確認、`login_password` の既定値の廃止を反映（#3） |

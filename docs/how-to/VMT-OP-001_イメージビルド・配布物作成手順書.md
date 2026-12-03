@@ -5,7 +5,7 @@ document_number: "VMT-OP-001"
 document_role: "procedure"
 ssot_scope: "operation"
 status: "draft"
-version: "1.1"
+version: "1.2"
 created_at: "2026-12-02"
 updated_at: "2026-12-03"
 author: "プロジェクトチーム"
@@ -37,12 +37,20 @@ related_documents:
 - **停止・中断条件**: `netcheck` で必須サイトに到達できない、`kvmcheck` で KVM が使えない（tcg で進めるなら数時間かかることを了承する）。
 - **安全上の注意**:
   - プロキシの値や認証情報をファイルに書かない。実行環境の変数で渡す。
+  - 配布 VM の初期パスワード（`PKR_VAR_login_password`）は、`project.env` にも書かない。`build` と `dist` に同じ値を渡す（一致かどうかは `make-dist.sh` から確認できない）。
   - `build` は開始時に `output/` を、`dist` は `dist/` を削除する。残したい成果物は先に移す。
   - 雛形のままの `dist-src/` で配布物を作らない。雛形自体の動作確認だけ `ALLOW_TEMPLATE_MARKERS=1` を使う。
 
 ## 3. 手順
 
 ### 3.1 ローカル（WSL2）
+
+最初に、`project.env` に案件名と配布 VM の資源を書き、初期パスワードを環境変数で渡す。
+
+```bash
+export PKR_VAR_login_password='...'   # 配布 VM の初期パスワード（ファイルには書かない）
+bash scripts/check-project.sh         # project.env と vm.ps1・README.txt・meta-data の値が一致しているか（雛形のままなら ALLOW_TEMPLATE_MARKERS=1）
+```
 
 プロキシが必要な環境では、先に設定する（どちらか一方でよい）。
 
@@ -58,7 +66,7 @@ export PROXY_URL=http://proxy.example.com:8080   # 例。実際の値は環境�
 | 3   | `./build.sh validate`              | 終了コード 0                                                              | Packer のエラーに従って `packer/rocky8.pkr.hcl` を直す                       |
 | 4   | `./build.sh build`                 | `[disk]` 行で空きが足りている。最後に `output/` の qcow2 と `manifest.json` が表示される | ディスク不足なら容量を空ける。SSH 待ちの時間切れなら KVM の有無を確認する。プロビジョニングの失敗はログの `✗` 行を見る |
 | 5   | ログの「基盤フェーズ結果」を確認   | OS、podman、タイムゾーン、ロケール、`podman-restart.service`、ネットワークが期待どおり | `provision-base.sh` の `TEMPLATE:` の値を確認する                     |
-| 6   | `./build.sh dist`                  | `dist/` に `vm.vdi`、`SHA256SUMS`、配布 zip ができ、成果物サイズが表示される | 雛形マーカーの残りなら `dist-src/` を埋める。bat の日本語なら ASCII に直す   |
+| 6   | `./build.sh dist`                  | `dist/` に `vm.vdi`、`SHA256SUMS`、配布 zip ができ、成果物サイズが表示される。README.txt の初期パスワードが、値に置き換わる | 雛形マーカーの残りなら `dist-src/` を埋める。`check-project.sh` の NG は、表示された値を `project.env` と `vm.ps1`・README.txt・`meta-data` で揃える。初期パスワードが未設定なら環境変数で渡す。bat の日本語なら ASCII に直す |
 | 7   | 成果物サイズの値を `dist-src/README.txt` のディスク空きの記載に反映する | 利用者向けの必要容量が実測と合う                     | 値が変わったら手順 6 をやり直す                                              |
 
 便利な環境変数（詳細は [VMT-DD-001](../design/VMT-DD-001_イメージビルド詳細設計書.md) の 2.3）:
@@ -70,6 +78,7 @@ FORCE=1 ./build.sh build             # 空きが足りなくても続ける（�
 SUMMARY_ONLY=1 ./build.sh dist       # 既にある成果物のサイズ表示だけ
 ALLOW_TEMPLATE_MARKERS=1 ./build.sh dist   # 雛形自体の動作確認だけ
 PKR_VAR_cpus=8 PKR_VAR_timezone=UTC ./build.sh build   # Packer 変数を上書きする（CI と同じ）
+bash scripts/check-project.sh       # 案件設定の食い違いだけを確認する（ビルドしない）
 ```
 
 ### 3.2 アプリフェーズの入力ファイルを S3 から取得する（任意）
@@ -84,7 +93,7 @@ AWS_PROFILE=<プロファイル名> S3_BUCKET=<バケット> S3_PREFIX=<プレ�
 
 | No. | 操作・確認内容                                         | 期待結果                                                         | 異常時の対応                                                         |
 | :-- | :----------------------------------------------------- | :--------------------------------------------------------------- | :------------------------------------------------------------------- |
-| 1   | 必要なら CI/CD 変数 `PROXY_URL`（Masked）を設定する     | 変数一覧にある                                                   | 認証情報を含む場合は必ず Masked にする                               |
+| 1   | CI/CD 変数 `PKR_VAR_login_password`（配布 VM の初期パスワード。Masked）を設定する。必要なら `PROXY_URL`（Masked）も設定する | 変数一覧にある | 初期パスワードが未設定だと、`build-image` は最初に止まる。認証情報を含む場合は必ず Masked にする |
 | 2   | パイプラインを実行し、`net-check` の結果を見る         | 必須サイトがすべて OK                                            | 失敗してもパイプラインは止まらない。結果を見て変数を直す             |
 | 3   | `kvm-check` の結果を見る                               | `/dev/kvm` があり、`packer validate` が成功                      | Runner の `config.toml` に `devices = ["/dev/kvm"]` があるか管理者に確認する |
 | 4   | `build-image` の結果を見る                             | `accelerator=kvm`、所要時間、`output/` と配布物のサイズが表示される | `accelerator=tcg` なら KVM が使えていない。5 時間で打ち切られる     |
@@ -121,3 +130,4 @@ AWS_PROFILE=<プロファイル名> S3_BUCKET=<バケット> S3_PREFIX=<プレ�
 | :------ | :--------- | :----------------- | :----------------------- |
 | Rev.1.0 | 2026-12-02 | プロジェクトチーム | 新規作成（初版制定）     |
 | Rev.1.1 | 2026-12-03 | プロジェクトチーム | `PKR_VAR_*` による Packer 変数の上書き例を追加（#4、#5） |
+| Rev.1.2 | 2026-12-03 | プロジェクトチーム | `project.env` の編集、初期パスワードの環境変数、`check-project.sh` を手順に追加（#3） |
