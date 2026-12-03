@@ -15,6 +15,13 @@ sed -i '/^proxy/d' /etc/dnf/dnf.conf
 # provision-app.sh で podman 用のプロキシ drop-in を作った場合の後始末
 rm -rf /etc/systemd/system/podman.service.d
 
+log "社内 CA の削除（配布 VM に残さない）"
+# provision-base.sh が入れた社内 CA。配布先の VM が、ビルドした側の CA を信頼しないようにする
+if [[ -f /etc/pki/ca-trust/source/anchors/extra-ca.crt ]]; then
+    rm -f /etc/pki/ca-trust/source/anchors/extra-ca.crt
+    update-ca-trust extract
+fi
+
 log "履歴・ログ・キャッシュの削除"
 rm -f /root/.bash_history /home/*/.bash_history
 dnf clean all > /dev/null 2>&1 || true

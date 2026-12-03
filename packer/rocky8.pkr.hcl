@@ -109,6 +109,20 @@ variable "login_password" {
   description = "VirtualBox には cloud-init のデータソースが無いため、イメージに焼き込む。配布先で変更する前提"
 }
 
+# 社内 CA（SSL 検査のあるプロキシの環境）の証明書。PEM ファイルのパス。空なら何もしない。
+# build.sh と CI は、環境変数 EXTRA_CA_CERT のファイルを、この変数（PKR_VAR_extra_ca_cert）に渡す（scripts/project-env.sh）。
+# 証明書はビルド用 VM の信頼ストアに入れ（provision-base.sh）、配布する前に消す（cleanup.sh）
+variable "extra_ca_cert" {
+  type        = string
+  default     = ""
+  description = "社内 CA の証明書（PEM）のパス。ビルド用 VM の dnf と podman が証明書エラーにならないようにする"
+}
+
+locals {
+  # PEM は複数行なので、base64 の 1 行にして環境変数で渡す（改行を含む値を、シェルの引数に載せないため）
+  extra_ca_b64 = var.extra_ca_cert == "" ? "" : base64encode(file(var.extra_ca_cert))
+}
+
 variable "output_directory" {
   type    = string
   default = "output"
@@ -179,6 +193,7 @@ build {
       "TIMEZONE=${var.timezone}",
       "LOCALE=${var.locale}",
       "NETWORK_NAME=${var.network_name}",
+      "EXTRA_CA_B64=${local.extra_ca_b64}",
     ]
     scripts = ["${path.root}/../scripts/provision-base.sh"]
   }

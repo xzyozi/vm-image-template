@@ -49,6 +49,20 @@ else
     log "Proxy: なし"
 fi
 
+# ---------- 社内 CA（SSL 検査のあるプロキシの環境） ----------
+# EXTRA_CA_B64 は、証明書（PEM）を base64 の 1 行にした値（Packer 変数 extra_ca_cert から渡る）。
+# dnf と podman が証明書エラーにならないよう、最初に信頼ストアへ入れる。配布 VM には残さない（cleanup.sh が消す）
+if [[ -n "${EXTRA_CA_B64:-}" ]]; then
+    printf '%s' "$EXTRA_CA_B64" | base64 -d > /etc/pki/ca-trust/source/anchors/extra-ca.crt
+    if ! grep -q 'BEGIN CERTIFICATE' /etc/pki/ca-trust/source/anchors/extra-ca.crt; then
+        rm -f /etc/pki/ca-trust/source/anchors/extra-ca.crt
+        echo "ERROR: 社内 CA の証明書（extra_ca_cert）が PEM 形式ではありません" >&2
+        exit 1
+    fi
+    update-ca-trust extract
+    log "社内 CA を信頼ストアに追加しました"
+fi
+
 # ---------- [1] podman ----------
 log "── [1] podman インストール ──"
 if command -v podman > /dev/null 2>&1; then
