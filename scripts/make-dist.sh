@@ -1,0 +1,126 @@
+#!/bin/bash
+# =============================================================================
+# make-dist.sh — qcow2 から VirtualBox 向け配布物（VDI + スクリプト → zip）を作る
+#
+# 必要なコマンド: qemu-img, zip, sha256sum, sed（ビルダー / CI ジョブ内にある前提）
+# ローカル: ./build.sh dist（Docker ビルダー内でこれを実行） / CI: build-image ジョブから直接実行
+#
+#   入力: output/*.qcow2（SRC で指定可）, dist-src/*
+#   出力: dist/vm.vdi, dist/<DIST_NAME>-virtualbox.zip, dist/SHA256SUMS ほか
+#
+# 環境変数:
+#   DIST_NAME               zip の名前の先頭部分
+#   SUMMARY_ONLY=1          既にある成果物のサイズ表示だけを行う
+#   ALLOW_TEMPLATE_MARKERS=1 dist-src/ に雛形マーカーが残っていても続行する（雛形自体の動作確認用）
+# =============================================================================
+set -eu
+cd "$(dirname "$0")/.."
+
+# TEMPLATE: 配布 zip の名前（案件名にする）
+DIST_NAME="${DIST_NAME:-app-vm}"
+DIST="${DIST:-dist}"
+ZIP_NAME="${DIST_NAME}-virtualbox.zip"
+VDI_NAME="vm.vdi"   # dist-src/vm.ps1 の既定値と揃える
+
+if [[ -z "${SRC:-}" ]]; then
+    SRC=$(find output -maxdepth 1 -name '*.qcow2' 2>/dev/null | head -1)
+fi
+
+human() { numfmt --to=iec-i --suffix=B --format='%.2f' "$1"; }
+fsize() { stat -c %s "$1"; }
+log()   { echo "[$(date '+%H:%M:%S')] $*"; }
+
+# ---------- サイズサマリ ----------
+summary() {
+    local q v z vsize
+    q=$(fsize "$SRC"); v=$(fsize "$DIST/$VDI_NAME"); z=$(fsize "$DIST/$ZIP_NAME")
+    # "virtual size: 60 GiB (64424509440 bytes)" からバイト数を取り出す
+    vsize=$(qemu-img info "$SRC" | sed -n 's/^virtual size:.*(\([0-9]*\) bytes).*/\1/p')
+    echo ""
+    echo "================================================================"
+    echo " 成果物サイズ"
+    echo "================================================================"
+    printf "  %-34s %12s\n" "qcow2（圧縮済み、Packer 出力）"   "$(human "$q")"
+    printf "  %-34s %12s\n" "VDI（zip 前、利用者の展開後相当）" "$(human "$v")"
+    printf "  %-34s %12s   <= 配布する zip\n" "$ZIP_NAME" "$(human "$z")"
+    [[ -n "$vsize" ]] && printf "  %-34s %12s\n" "仮想ディスク容量（論理）" "$(human "$vsize")"
+    awk -v v="$v" -v z="$z" 'BEGIN {
+        g = 1024 * 1024 * 1024
+        printf "  zip 圧縮率: %.1f%%  (VDI %.2f GiB -> zip %.2f GiB)\n", z / v * 100, v / g, z / g
+        printf "  利用者の導入時ピーク目安: 約 %.0f GiB（zip + 展開した VDI + VM フォルダへのクローン）\n", (z + v * 2) / g
+    }'
+    echo ""
+    ls -lh "$DIST"
+    log "FS 空き（終了時）: $(df -h --output=avail . | tail -1 | tr -d ' ')"
+}
+
+[[ -n "$SRC" && -f "$SRC" ]] || { echo "ERROR: qcow2 がありません（output/*.qcow2）。先に packer build を実行してください"; exit 1; }
+
+if [[ "${SUMMARY_ONLY:-0}" == "1" ]]; then summary; exit 0; fi
+
+command -v qemu-img > /dev/null || { echo "ERROR: qemu-img がありません"; exit 1; }
+command -v zip      > /dev/null || { echo "ERROR: zip がありません"; exit 1; }
+
+# ---------- [0] 雛形の埋め忘れ確認 ----------
+# パターンを [:] と書くのは、この行自体が雛形マーカーの一覧（grep）に出ないようにするため
+if grep -n 'TEMPLATE[:]' dist-src/*; then
+    if [[ "${ALLOW_TEMPLATE_MARKERS:-0}" == "1" ]]; then
+        echo "WARNING: dist-src/ に雛形マーカーが残っています（ALLOW_TEMPLATE_MARKERS=1 のため続行）"
+    else
+        echo "ERROR: dist-src/ に雛形マーカー（上記）が残っています。案件向けに埋めてから実行してください"
+        echo "       （雛形自体の動作確認なら ALLOW_TEMPLATE_MARKERS=1）"
+        exit 1
+    fi
+fi
+
+echo "================================================================"
+echo " 配布物ビルド（VDI 変換 → zip 化）  入力: $SRC"
+echo "================================================================"
+log "FS 空き（開始時）: $(df -h --output=avail . | tail -1 | tr -d ' ')  ※WSL では論理値。実ディスク残量は build.sh の [disk] 行を参照"
+
+rm -rf "$DIST" && mkdir -p "$DIST"
+
+# ---------- Windows 向けの文字コード・改行へ変換してコピー ----------
+# リポジトリ内は UTF-8（BOM なし）・LF で管理し、配布物にするときだけ変換する。
+#   .ps1 / .txt : UTF-8 BOM 付き + CRLF（Windows PowerShell 5.1 は BOM が無いと日本語を誤読する）
+#   .bat        : CRLF のみ（BOM を付けると cmd.exe が 1 行目を誤読する。日本語は書かない）
+to_windows() {
+    local src="$1" dst="$2" bom="$3"
+    {
+        if [[ "$bom" == "1" ]]; then printf '\xEF\xBB\xBF'; fi
+        sed '1s/^\xEF\xBB\xBF//; s/\r$//; s/$/\r/' "$src"
+    } > "$dst"
+}
+for f in dist-src/*; do
+    name=$(basename "$f")
+    case "$name" in
+        *.ps1|*.txt) to_windows "$f" "$DIST/$name" 1 ;;
+        *.bat)
+            if LC_ALL=C grep -q $'[\x80-\xff]' "$f"; then
+                echo "ERROR: $f に ASCII 以外の文字があります（.bat は日本語を書かない）"; exit 1
+            fi
+            to_windows "$f" "$DIST/$name" 0 ;;
+        *) cp "$f" "$DIST/$name" ;;
+    esac
+done
+FILES="$VDI_NAME $(cd dist-src && ls)"
+
+# ---------- [1] qcow2 → VDI ----------
+log "[1/3] qcow2 → VDI 変換"
+t0=$(date +%s)
+qemu-img convert -f qcow2 -O vdi "$SRC" "$DIST/$VDI_NAME"
+log "      完了 ($(( $(date +%s) - t0 ))秒)"
+
+# ---------- [2] チェックサム ----------
+log "[2/3] SHA256SUMS 作成"
+# shellcheck disable=SC2086  # FILES は空白区切りのファイル名一覧（空白を含む名前は使わない）
+( cd "$DIST" && sha256sum $FILES > SHA256SUMS )
+
+# ---------- [3] zip ----------
+log "[3/3] zip 圧縮（-9。数分かかる）"
+t0=$(date +%s)
+# shellcheck disable=SC2086
+( cd "$DIST" && zip -q -9 "$ZIP_NAME" $FILES SHA256SUMS )
+log "      完了 ($(( $(date +%s) - t0 ))秒)"
+
+summary

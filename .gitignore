@@ -1,0 +1,8 @@
+output/
+.cache/
+files/
+dist/
+*.qcow2
+*.tar
+*.vdi
+*.dump
