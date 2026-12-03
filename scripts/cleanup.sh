@@ -26,14 +26,20 @@ journalctl --vacuum-time=1s > /dev/null 2>&1 || true
 
 log "配布用ログイン設定"
 # VirtualBox 配布では cloud-init のデータソースが無く、鍵/パスワードを注入できない。
-# そのため運用用ログイン(rocky + パスワード)をイメージに焼き込み、ビルド用パスワードを置き換える。
+# そのため運用用ログイン(ユーザー + パスワード)をイメージに焼き込み、ビルド用パスワードを置き換える。
+# ユーザーは Packer 変数 login_user（ベースイメージの標準ユーザー。既定は rocky）。
 # パスワードは Packer 変数 login_password（配布先で変更する前提。README.txt に明記する）。
-echo "rocky:${VM_LOGIN_PASSWORD:?VM_LOGIN_PASSWORD 未設定}" | chpasswd
+# ユーザー名はパスやコマンドに使うため、形式と、ユーザーがいることを先に確認する
+VM_LOGIN_USER="${VM_LOGIN_USER:?VM_LOGIN_USER 未設定}"
+[[ "$VM_LOGIN_USER" =~ ^[a-z_][a-z0-9_-]*$ ]] || { echo "ERROR: VM_LOGIN_USER は英小文字・数字・_・- だけにしてください: $VM_LOGIN_USER" >&2; exit 1; }
+login_home=$(getent passwd "$VM_LOGIN_USER" | cut -d: -f6)
+[[ -n "$login_home" ]] || { echo "ERROR: ユーザー $VM_LOGIN_USER がありません。ベースイメージの標準ユーザーと、login_user を合わせてください" >&2; exit 1; }
+echo "${VM_LOGIN_USER}:${VM_LOGIN_PASSWORD:?VM_LOGIN_PASSWORD 未設定}" | chpasswd
 mkdir -p /etc/ssh/sshd_config.d
 cat > /etc/ssh/sshd_config.d/00-password-auth.conf << 'EOF2'
 PasswordAuthentication yes
 EOF2
-rm -f /home/rocky/.ssh/authorized_keys
+rm -f "${login_home}/.ssh/authorized_keys"
 # 配布先で SSH ホスト鍵を再生成させる（sshd-keygen が起動時に生成する）
 rm -f /etc/ssh/ssh_host_*
 # cloud-init 無効化（データソース探索で起動が遅くなるのを防ぐ）

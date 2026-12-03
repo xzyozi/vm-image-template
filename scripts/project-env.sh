@@ -13,6 +13,7 @@
 #        PKR_VAR_image_name = <案件名>-base.qcow2
 #        DIST_NAME          = <案件名>
 #        BUILDER_IMAGE      = <案件名>-builder:local
+#      ログインユーザー PKR_VAR_login_user は、無ければ rocky にする（形式を確認する）。
 #   4. 認証情報らしい名前（PASSWORD、SECRET、TOKEN など）が project.env に書かれていたら止める。
 #
 # 使い方: . scripts/project-env.sh
@@ -63,6 +64,13 @@ load_project_env() {
     fi
     if [[ ! "$PROJECT_NAME" =~ ^[a-z0-9][a-z0-9._-]*$ ]]; then
         echo "ERROR: PROJECT_NAME は英小文字・数字・. _ - だけにしてください（Docker のイメージ名にも使うため）: $PROJECT_NAME" >&2
+        return 1
+    fi
+
+    # 配布 VM のログインユーザー（Packer 変数 login_user）。cleanup.sh でパスやコマンドに使うため、形式を確認する
+    export PKR_VAR_login_user="${PKR_VAR_login_user:-rocky}"   # 既定は packer/rocky8.pkr.hcl の login_user と同じ
+    if [[ ! "$PKR_VAR_login_user" =~ ^[a-z_][a-z0-9_-]*$ ]]; then
+        echo "ERROR: login_user（PKR_VAR_login_user）は英小文字・数字・_・- だけにしてください: $PKR_VAR_login_user" >&2
         return 1
     fi
 
