@@ -13,6 +13,9 @@
 #                     ↔ dist-src/README.txt の「VM に N GB を割り当てます」（メモリのみ）
 #   ポート          dist-src/vm.ps1 の $PortDefs（正本）
 #                     ↔ dist-src/README.txt のポート表（| 表示名 | PC 側ポート | ... の行）
+#   ログインユーザー  project.env の PKR_VAR_login_user（無ければ rocky）
+#                     ↔ dist-src/vm.ps1 の ssh の接続表示（Hint の「ユーザー名@{0}」）
+#                     ↔ dist-src/README.txt の「ユーザー: 名前 /」と、ポート表の「ssh -p N 名前@localhost」（後者は無ければ確認しない）
 #
 # 文字列の照合で読み取るため、書式を変えると読み取れなくなる。読み取れない項目も、見落とさないよう
 # 「確認できない」として止める。各ファイルの該当行には、書式を保つよう注記がある。
@@ -143,6 +146,35 @@ else
             p_ng "vm.ps1 の \$PortDefs にある $label（PC 側 $port）が、README.txt のポート表に見つかりません（「| $label | $port | ... |」の行を書く）"
         fi
     done <<< "$defs"
+fi
+
+echo ""
+user="${PKR_VAR_login_user:-rocky}"
+echo "[ログインユーザー]（project.env の PKR_VAR_login_user。無ければ rocky）= $user"
+# vm.ps1 の ssh の行の Hint にある「ユーザー名@{0}」
+ssh_line=$(grep -m 1 "Name = 'ssh'" "$VMPS1" || true)
+v=$(printf '%s\n' "$ssh_line" | sed -n "s/.*Hint[[:space:]]*=[[:space:]]*'[^']*[[:space:]]\([A-Za-z0-9_.-][A-Za-z0-9_.-]*\)@{0}.*/\1/p")
+if [[ -z "$v" ]]; then
+    p_ng "$VMPS1 の ssh の Hint からユーザー名を読み取れません（Hint = 'ssh -p {1} ユーザー名@{0}' の形で書く）"
+elif [[ "$v" == "$user" ]]; then
+    p_ok "vm.ps1 の ssh の接続表示 = $v@{0}"
+else
+    p_ng "project.env のログインユーザーは $user、vm.ps1 の ssh の接続表示は $v です"
+fi
+# README.txt の「ユーザー: 名前 /」
+v=$(sed -n 's/.*ユーザー:[[:space:]]*\([A-Za-z0-9_.-][A-Za-z0-9_.-]*\)[[:space:]]*\/.*/\1/p' "$README" | head -n 1)
+if [[ -z "$v" ]]; then
+    p_ng "$README の「ユーザー: 名前 / 初期パスワード: …」を読み取れません"
+elif [[ "$v" == "$user" ]]; then
+    p_ok "README.txt の「ユーザー: $v」"
+else
+    p_ng "project.env のログインユーザーは $user、README.txt の「ユーザー:」は $v です"
+fi
+# README.txt のポート表の「ssh -p N 名前@localhost」（書いてあれば確認する）
+v=$(sed -n 's/.*ssh -p [0-9][0-9]*[[:space:]][[:space:]]*\([A-Za-z0-9_.-][A-Za-z0-9_.-]*\)@localhost.*/\1/p' "$README" | head -n 1)
+if [[ -n "$v" ]]; then
+    if [[ "$v" == "$user" ]]; then p_ok "README.txt のポート表の「ssh -p N $v@localhost」"
+    else p_ng "project.env のログインユーザーは $user、README.txt のポート表の ssh 接続例は $v@localhost です"; fi
 fi
 
 echo ""

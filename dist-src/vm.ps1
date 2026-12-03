@@ -56,6 +56,8 @@ param(
 #   'ssh' は起動確認に使うため必須。
 #   README.txt のポート表に、各行の Label と HostPort（| 表示名 | PC 側ポート | ...）を書く。
 #   食い違うと make-dist.sh が止まる。1 行に 1 項目、Label と HostPort をこの順で書く書式を保つ。
+#   ssh の Hint には、ログインユーザー（project.env の PKR_VAR_login_user。既定は rocky）を、
+#   「ユーザー名@{0}」の形で書く。README.txt の「ユーザー:」とも揃える。食い違うと make-dist.sh が止まる。
 $PortDefs = @(
     [pscustomobject]@{ Name = 'web'; Label = 'Web'; HostPort = 8080; GuestPort = 8080; Hint = 'http://{0}:{1}/' }
     [pscustomobject]@{ Name = 'ssh'; Label = 'SSH'; HostPort = 2222; GuestPort = 22;   Hint = 'ssh -p {1} rocky@{0}' }
