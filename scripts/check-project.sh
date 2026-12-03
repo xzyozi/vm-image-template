@@ -19,7 +19,7 @@
 #
 # 使い方: bash scripts/check-project.sh
 # 環境変数:
-#   ALLOW_TEMPLATE_MARKERS=1  README.txt に雛形マーカー（TEMPLATE:）が残っている行は、確認せずに
+#   ALLOW_TEMPLATE_MARKERS=1  README.txt に雛形マーカーが残っている行は、確認せずに
 #                             警告にする（雛形自体の動作確認用。make-dist.sh と同じ）
 # 終了コード: 0=すべて一致 / 1=食い違い、または確認できない項目がある
 # =============================================================================
@@ -102,9 +102,10 @@ else
     line=$(grep -m 1 'GB を割り当てます' "$README" || true)
     if [[ -z "$line" ]]; then
         p_ng "$README に「VM に N GB を割り当てます」の文が見つかりません"
-    elif [[ "$line" == *TEMPLATE:* ]]; then
+    # パターンを [:] と書くのは、この行自体が雛形マーカーの一覧（grep）に出ないようにするため（make-dist.sh と同じ）
+    elif [[ "$line" == *TEMPLATE[:]* ]]; then
         if [[ "$ALLOW" == "1" ]]; then p_warn "README.txt のメモリの記載に雛形マーカーが残っています（ALLOW_TEMPLATE_MARKERS=1 のため確認しない）"
-        else p_ng "README.txt のメモリの記載に雛形マーカー（TEMPLATE:）が残っていて、確認できません"; fi
+        else p_ng "README.txt のメモリの記載に雛形マーカーが残っていて、確認できません"; fi
     else
         gb=$(printf '%s\n' "$line" | sed -n 's/.*VM に[[:space:]]*\([0-9][0-9]*\(\.[0-9][0-9]*\)\{0,1\}\)[[:space:]]*GB を割り当てます.*/\1/p')
         if [[ -z "$gb" ]]; then
