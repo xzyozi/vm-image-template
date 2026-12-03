@@ -91,10 +91,11 @@ variable "network_name" {
   description = "podman のコンテナネットワーク名。基盤とアプリの両フェーズで同じ値を使う"
 }
 
-# TEMPLATE: 配布イメージの rocky ユーザーの初期パスワード（dist-src/README.txt にも書く）
+# 配布イメージの rocky ユーザーの初期パスワード。認証情報なので、既定値を置かず、ファイルにも書かない。
+# 環境変数 PKR_VAR_login_password（CI/CD 変数、または手元の export）で渡す。未設定のビルドは Packer が止まる。
+# 利用者向けの dist-src/README.txt には、同じ値を make-dist.sh が配布物を作るときに差し込む
 variable "login_password" {
   type        = string
-  default     = "changeme"
   sensitive   = true
   description = "VirtualBox には cloud-init のデータソースが無いため、イメージに焼き込む。配布先で変更する前提"
 }

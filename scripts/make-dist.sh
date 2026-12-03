@@ -11,7 +11,10 @@
 # 環境変数:
 #   DIST_NAME               zip の名前の先頭部分（既定: project.env の PROJECT_NAME）
 #   SUMMARY_ONLY=1          既にある成果物のサイズ表示だけを行う
-#   ALLOW_TEMPLATE_MARKERS=1 dist-src/ に雛形マーカーが残っていても続行する（雛形自体の動作確認用）
+#   PKR_VAR_login_password  配布 VM の初期パスワード。dist-src/ の @@LOGIN_PASSWORD@@ をこの値に置き換える
+#                           （イメージに焼き込んだ値と同じ値を渡す。値はファイルに書かず、表示もしない）
+#   ALLOW_TEMPLATE_MARKERS=1 dist-src/ に雛形マーカーが残っていても続行する（雛形自体の動作確認用）。
+#                           初期パスワードが未設定のときも、目印を置き換えずに続行する
 # =============================================================================
 set -eu
 cd "$(dirname "$0")/.."
@@ -21,6 +24,7 @@ cd "$(dirname "$0")/.."
 DIST="${DIST:-dist}"
 ZIP_NAME="${DIST_NAME}-virtualbox.zip"
 VDI_NAME="vm.vdi"   # dist-src/vm.ps1 の既定値と揃える
+PW_TOKEN='@@LOGIN_PASSWORD@@'   # dist-src/README.txt などに書く、初期パスワードの目印
 
 if [[ -z "${SRC:-}" ]]; then
     SRC=$(find output -maxdepth 1 -name '*.qcow2' 2>/dev/null | head -1)
@@ -81,6 +85,25 @@ if ! bash scripts/check-project.sh; then
     exit 1
 fi
 
+# ---------- [0] 初期パスワードの確認 ----------
+# 初期パスワードは認証情報なので、ファイルには書かない。dist-src/ には目印（@@LOGIN_PASSWORD@@）を書き、
+# 配布物を作るときに、環境変数 PKR_VAR_login_password の値へ置き換える。
+# この値が、イメージに焼き込んだ値（packer build に渡した値）と同じかは、ここからは確認できない
+if grep -qF "$PW_TOKEN" dist-src/*; then
+    if [[ -z "${PKR_VAR_login_password:-}" ]]; then
+        if [[ "${ALLOW_TEMPLATE_MARKERS:-0}" == "1" ]]; then
+            echo "WARNING: PKR_VAR_login_password が未設定のため、${PW_TOKEN} をそのまま残します（ALLOW_TEMPLATE_MARKERS=1 のため続行）"
+        else
+            echo "ERROR: dist-src/ の初期パスワードの目印（${PW_TOKEN}）を置き換える PKR_VAR_login_password が未設定です"
+            echo "       イメージに焼き込んだ値と同じ値を、環境変数で渡してください（ファイルには書きません）"
+            exit 1
+        fi
+    elif [[ "$PKR_VAR_login_password" == *$'\n'* ]]; then
+        echo "ERROR: PKR_VAR_login_password に改行が含まれています"
+        exit 1
+    fi
+fi
+
 echo "================================================================"
 echo " 配布物ビルド（VDI 変換 → zip 化）  入力: $SRC"
 echo "================================================================"
@@ -92,11 +115,26 @@ rm -rf "$DIST" && mkdir -p "$DIST"
 # リポジトリ内は UTF-8（BOM なし）・LF で管理し、配布物にするときだけ変換する。
 #   .ps1 / .txt : UTF-8 BOM 付き + CRLF（Windows PowerShell 5.1 は BOM が無いと日本語を誤読する）
 #   .bat        : CRLF のみ（BOM を付けると cmd.exe が 1 行目を誤読する。日本語は書かない）
+#
+# 初期パスワードの目印は、ここで値に置き換える。値は awk へ環境変数で渡す（コマンドラインに出さない）。
+# 文字列として置換するため、/ & \ などの記号が入っていても壊れない
+subst_password() {
+    TOKEN="$PW_TOKEN" VALUE="$PKR_VAR_login_password" awk '
+        BEGIN { tok = ENVIRON["TOKEN"]; val = ENVIRON["VALUE"] }
+        { out = ""; line = $0
+          while ((i = index(line, tok)) > 0) { out = out substr(line, 1, i - 1) val; line = substr(line, i + length(tok)) }
+          print out line }' "$1"
+}
 to_windows() {
     local src="$1" dst="$2" bom="$3"
     {
         if [[ "$bom" == "1" ]]; then printf '\xEF\xBB\xBF'; fi
-        sed '1s/^\xEF\xBB\xBF//; s/\r$//; s/$/\r/' "$src"
+        if [[ -n "${PKR_VAR_login_password:-}" ]] && grep -qF "$PW_TOKEN" "$src"; then
+            subst_password "$src" | sed '1s/^\xEF\xBB\xBF//; s/\r$//; s/$/\r/'
+            log "      $(basename "$src"): 初期パスワードの目印を置き換えました（値は表示しません）" >&2
+        else
+            sed '1s/^\xEF\xBB\xBF//; s/\r$//; s/$/\r/' "$src"
+        fi
     } > "$dst"
 }
 for f in dist-src/*; do
