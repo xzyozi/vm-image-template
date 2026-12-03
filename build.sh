@@ -15,6 +15,7 @@
 #   ACCELERATOR  : kvm(既定) / tcg（KVM 無し。極端に遅い）
 #   NEED_GB      : ディスク残量チェックの必要量(GB)。FORCE=1 で不足時も続行
 #   PACKER_LOG   : 1 で Packer の詳細ログ
+#   PKR_VAR_*    : Packer 変数の上書き（例: PKR_VAR_cpus=8）。すべてコンテナへ引き継ぐ
 #
 # CI（.gitlab-ci.yml）は Docker を使わず、同じスクリプト群を直接呼ぶ。
 # =============================================================================
@@ -44,8 +45,10 @@ RUN=(docker run --rm
      -e PACKER_LOG="${PACKER_LOG:-0}"
      -e http_proxy -e https_proxy -e HTTP_PROXY -e HTTPS_PROXY -e no_proxy -e NO_PROXY
      -e PROXY_URL -e NO_PROXY_LIST
-     -e PKR_VAR_proxy_url -e PKR_VAR_no_proxy -e PKR_VAR_accelerator
      -e DIST_NAME -e SUMMARY_ONLY -e ALLOW_TEMPLATE_MARKERS)
+# Packer 変数（PKR_VAR_*）はホストにあるものをすべて引き継ぐ。CI と同じく、export するだけで
+# packer/rocky8.pkr.hcl の既定値を上書きできるようにするため（例: PKR_VAR_login_password）
+while IFS= read -r v; do RUN+=(-e "$v"); done < <(compgen -e | grep '^PKR_VAR_')
 
 # コンテナ内は root で動くため、作ったファイルの所有者をホストのユーザーに戻す
 chown_cmd() { echo "chown -R $(id -u):$(id -g) $* 2>/dev/null || true"; }

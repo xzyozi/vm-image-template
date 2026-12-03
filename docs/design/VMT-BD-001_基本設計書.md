@@ -5,9 +5,9 @@ document_number: "VMT-BD-001"
 document_role: "normative"
 ssot_scope: "system_architecture"
 status: "draft"
-version: "1.0"
+version: "1.1"
 created_at: "2026-12-02"
-updated_at: "2026-12-02"
+updated_at: "2026-12-03"
 author: "プロジェクトチーム"
 owner: "プロジェクトチーム"
 purpose: "VM イメージ雛形の目的、構成要素の分担、システム境界、横断方針を定め、案件での改修時に構成が崩れないようにするため"
@@ -206,8 +206,8 @@ flowchart LR
 | VDI のファイル名          | `scripts/make-dist.sh` の `VDI_NAME`、`dist-src/vm.ps1` の `DiskFile` の既定値      |
 | 配布 VM の資源            | `dist-src/vm.ps1` の `MemoryMB` と `Cpus`、`dist-src/README.txt` の推奨スペック     |
 | 初期パスワード            | Packer 変数 `login_password`、`dist-src/README.txt`                                |
-| コンテナネットワーク名    | `provision-base.sh` と `provision-app.sh` の `NETWORK_NAME`                        |
-| 確認する外部サイト        | `scripts/net-check.sh` の `CHECKS`、ベースイメージの URL、使うコンテナレジストリ   |
+| コンテナネットワーク名    | Packer 変数 `network_name`（基盤とアプリの両フェーズへ渡す）。`provision-app.sh` の `podman run --net` はこの値を使う |
+| 確認する外部サイト        | `scripts/net-check.sh` の `CHECKS`（ゲストの `dnf` のミラー、使うコンテナレジストリ）。ベースイメージの取得先は `base_image_url` に自動で追従する |
 
 変更したら、該当する詳細設計書と [VMT-TEST-001](../test/VMT-TEST-001_雛形検証計画・結果報告書.md) の対応するケースを同じ変更で更新する。
 
@@ -232,3 +232,4 @@ flowchart LR
 | 版数    | 改訂日     | 変更者           | 変更内容・変更理由 (Why)                       |
 | :------ | :--------- | :--------------- | :--------------------------------------------- |
 | Rev.1.0 | 2026-12-02 | プロジェクトチーム | 新規作成（初版制定）。実装から構成と境界を起こした |
+| Rev.1.1 | 2026-12-03 | プロジェクトチーム | ネットワーク名を Packer 変数に集約（#5）、ベースイメージの確認先を自動化（#7） |

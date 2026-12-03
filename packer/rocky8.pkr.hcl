@@ -71,6 +71,23 @@ variable "no_proxy" {
   default = "localhost,127.0.0.1"
 }
 
+# TEMPLATE: OS の基本設定とコンテナネットワーク名（provision-base.sh / provision-app.sh に渡す）
+variable "timezone" {
+  type    = string
+  default = "Asia/Tokyo"
+}
+
+variable "locale" {
+  type    = string
+  default = "ja_JP.UTF-8"
+}
+
+variable "network_name" {
+  type        = string
+  default     = "app_net"
+  description = "podman のコンテナネットワーク名。基盤とアプリの両フェーズで同じ値を使う"
+}
+
 # TEMPLATE: 配布イメージの rocky ユーザーの初期パスワード（dist-src/README.txt にも書く）
 variable "login_password" {
   type        = string
@@ -141,6 +158,9 @@ build {
     environment_vars = [
       "PROVISION_PROXY_URL=${var.proxy_url}",
       "PROVISION_NO_PROXY=${var.no_proxy}",
+      "TIMEZONE=${var.timezone}",
+      "LOCALE=${var.locale}",
+      "NETWORK_NAME=${var.network_name}",
     ]
     scripts = ["${path.root}/../scripts/provision-base.sh"]
   }
@@ -163,6 +183,7 @@ build {
   #   environment_vars = [
   #     "PROVISION_PROXY_URL=${var.proxy_url}",
   #     "PROVISION_NO_PROXY=${var.no_proxy}",
+  #     "NETWORK_NAME=${var.network_name}",
   #   ]
   #   scripts = ["${path.root}/../scripts/provision-app.sh"]
   #   timeout = "2h"   # 大きなイメージの load に備える

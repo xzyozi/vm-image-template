@@ -24,7 +24,7 @@ exit 1
 
 # TEMPLATE: 以下は構成の見本。案件に合わせて書き換える
 SHARED_DIR="/mnt/shared_files"
-NETWORK_NAME="${NETWORK_NAME:-app_net}"
+NETWORK_NAME="${NETWORK_NAME:-app_net}"   # Packer 変数 network_name から渡される
 APP_CONTAINER="app"
 APP_IMAGE="localhost/app:latest"
 APP_TAR="${SHARED_DIR}/app_image.tar"

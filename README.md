@@ -27,7 +27,8 @@ Linux VM イメージ（Rocky Linux 8 + podman）を **Packer + QEMU/KVM** で�
 1. このリポジトリをコピーする。
 2. 変更箇所を一覧する: `grep -rn "TEMPLATE:" --exclude-dir=.git --exclude='*.md' .`
 3. 各箇所を埋めて、マーカーを消す。主な箇所は次のとおりです。
-   - `packer/rocky8.pkr.hcl`: 出力名、ビルド用 VM の資源、初期パスワード
+   - `packer/rocky8.pkr.hcl`: 出力名、ビルド用 VM の資源、初期パスワード、タイムゾーン・ロケール・コンテナネットワーク名
+   - `packer/cloud-init/meta-data`: ホスト名
    - `dist-src/vm.ps1`: VM 名、配布先 VM の資源、転送するポート（`$PortDefs`）
    - `dist-src/README.txt`: 利用者向けの説明
    - `scripts/make-dist.sh`: 配布 zip の名前

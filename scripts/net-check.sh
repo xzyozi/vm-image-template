@@ -23,14 +23,21 @@ for v in http_proxy https_proxy HTTP_PROXY HTTPS_PROXY no_proxy NO_PROXY PROXY_U
 done
 echo ""
 
+# ベースイメージの取得先は、実際にビルドで使う URL から求める（差し替えても確認先がずれないようにする）
+#   PKR_VAR_base_image_url → packer/rocky8.pkr.hcl の base_image_url の既定値 の順。
+#   ファイル本体（GB 単位）を取得しないよう、置き場所のディレクトリに接続する
+base_image_url="${PKR_VAR_base_image_url:-$(sed -n '/^variable "base_image_url"/,/^}/s/^ *default *= *"\(.*\)".*/\1/p' ../packer/rocky8.pkr.hcl 2>/dev/null)}"
+BASE_IMAGE_DIR="${base_image_url%/*}/"
+[[ -n "$base_image_url" ]] || BASE_IMAGE_DIR="https://dl.rockylinux.org/pub/rocky/8/images/x86_64/"
+
 # TEMPLATE: 確認する外部サイト。書式は「名前|URL|必須(1)/任意(0)|用途」。
-#           ベースイメージやコンテナレジストリを変えたら、ここも合わせる
+#           ゲストの dnf のミラーやコンテナレジストリを変えたら、ここも合わせる
 CHECKS=(
   "Ubuntu apt|http://archive.ubuntu.com/ubuntu/|1|ビルダーの qemu 等の導入"
   "HashiCorp|https://releases.hashicorp.com/packer/|1|Packer 本体の取得"
   "GitHub|https://github.com/hashicorp/packer-plugin-qemu|1|packer init（qemu プラグイン）"
   "GitHub API|https://api.github.com/|1|packer init（バージョン解決）"
-  "Rocky image|https://dl.rockylinux.org/pub/rocky/8/images/x86_64/|1|ベース qcow2 のダウンロード"
+  "Base image|${BASE_IMAGE_DIR}|1|ベース qcow2 のダウンロード"
   "Rocky mirrors|https://mirrors.rockylinux.org/mirrorlist?arch=x86_64&repo=BaseOS-8|1|VM 内 dnf（podman 導入）"
   "Docker Hub|https://registry-1.docker.io/v2/|0|コンテナイメージ pull（401 は到達 OK）"
   "Docker auth|https://auth.docker.io/token?service=registry.docker.io|0|同上（認証トークン）"

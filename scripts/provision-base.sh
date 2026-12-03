@@ -29,7 +29,8 @@ retry() {
     done
 }
 
-# TEMPLATE: OS の基本設定とネットワーク名
+# OS の基本設定とネットワーク名。案件では Packer 変数 timezone / locale / network_name で変える
+# （ここは渡されなかったときの既定値。汎用部分なので書き換えない）
 TIMEZONE="${TIMEZONE:-Asia/Tokyo}"
 LOCALE="${LOCALE:-ja_JP.UTF-8}"
 NETWORK_NAME="${NETWORK_NAME:-app_net}"
