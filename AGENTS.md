@@ -15,7 +15,7 @@
 |---|---|
 | 汎用 | `build.sh`, `Dockerfile`, `scripts/` の proxy-env / hostdisk / install-builder-deps / make-dist / cleanup / provision-base |
 | 固有 | `scripts/provision-app.sh`, `scripts/fetch-s3.sh`, `dist-src/README.txt` |
-| 汎用だが一部固有 | `packer/rocky8.pkr.hcl`, `dist-src/vm.ps1`, `scripts/net-check.sh`, `.gitlab-ci.yml`（`TEMPLATE:` の箇所だけ） |
+| 汎用だが一部固有 | `packer/rocky8.pkr.hcl`, `packer/cloud-init/meta-data`, `dist-src/vm.ps1`, `scripts/net-check.sh`, `.gitlab-ci.yml`（`TEMPLATE:` の箇所だけ） |
 
 ## 新しい案件を立ち上げる手順
 

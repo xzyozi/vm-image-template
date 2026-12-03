@@ -5,9 +5,9 @@ document_number: "VMT-OP-001"
 document_role: "procedure"
 ssot_scope: "operation"
 status: "draft"
-version: "1.0"
+version: "1.1"
 created_at: "2026-12-02"
-updated_at: "2026-12-02"
+updated_at: "2026-12-03"
 author: "プロジェクトチーム"
 owner: "プロジェクトチーム"
 purpose: "開発者がローカル（WSL2）または GitLab CI で VM イメージをビルドし、配布 zip を作るまでの操作と、失敗したときの対応を示すため"
@@ -69,6 +69,7 @@ NEED_GB=20 ./build.sh build          # ディスクの必要量を変える
 FORCE=1 ./build.sh build             # 空きが足りなくても続ける（非推奨）
 SUMMARY_ONLY=1 ./build.sh dist       # 既にある成果物のサイズ表示だけ
 ALLOW_TEMPLATE_MARKERS=1 ./build.sh dist   # 雛形自体の動作確認だけ
+PKR_VAR_cpus=8 PKR_VAR_timezone=UTC ./build.sh build   # Packer 変数を上書きする（CI と同じ）
 ```
 
 ### 3.2 アプリフェーズの入力ファイルを S3 から取得する（任意）
@@ -119,3 +120,4 @@ AWS_PROFILE=<プロファイル名> S3_BUCKET=<バケット> S3_PREFIX=<プレ�
 | 版数    | 改訂日     | 変更者             | 変更内容・変更理由 (Why) |
 | :------ | :--------- | :----------------- | :----------------------- |
 | Rev.1.0 | 2026-12-02 | プロジェクトチーム | 新規作成（初版制定）     |
+| Rev.1.1 | 2026-12-03 | プロジェクトチーム | `PKR_VAR_*` による Packer 変数の上書き例を追加（#4、#5） |

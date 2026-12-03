@@ -5,9 +5,9 @@ document_number: "VMT-ENV-001"
 document_role: "normative"
 ssot_scope: "environment"
 status: "draft"
-version: "1.0"
+version: "1.1"
 created_at: "2026-12-02"
-updated_at: "2026-12-02"
+updated_at: "2026-12-03"
 author: "プロジェクトチーム"
 owner: "プロジェクトチーム"
 purpose: "VM イメージのビルド環境、CI、配布先の環境について、変えられない条件・ツールの版・秘密情報の扱い・品質ゲートを定めるため"
@@ -143,7 +143,7 @@ QG-002 は、Windows PowerShell 5.1 でファイルをそのまま解析する�
 | AWS の認証情報            | ローカルは `AWS_PROFILE`、CI は `AWS_ACCESS_KEY_ID` と `AWS_SECRET_ACCESS_KEY` | CI/CD 変数を Masked / Protected にする                  |
 | ビルド中だけの SSH パスワード | `rocky8.pkr.hcl` と `cloud-init/user-data`                 | ビルド用 VM だけで使い、`cleanup.sh` が置き換える                 |
 
-`build.sh` がコンテナへ引き継ぐ Packer 変数は `PKR_VAR_proxy_url`、`PKR_VAR_no_proxy`、`PKR_VAR_accelerator` だけである。ローカルで `login_password` を環境変数から渡す場合は、`build.sh` の `RUN` 配列に `-e PKR_VAR_login_password` を足す必要がある（雛形では未対応）。CI ではジョブの環境変数がそのまま Packer に渡る。
+Packer 変数は、ローカルでも CI でも環境変数 `PKR_VAR_<名前>` で上書きできる。`build.sh` はホストにある `PKR_VAR_*` をすべて `-e 変数名` でコンテナへ引き継ぐため、値はコマンドラインに出ない。CI ではジョブの環境変数がそのまま Packer に渡る。
 
 ### 4.6 再現性・サプライチェーン
 
@@ -192,3 +192,4 @@ QG-002 は、Windows PowerShell 5.1 でファイルをそのまま解析する�
 | 版数    | 改訂日     | 変更者             | 変更内容・変更理由 (Why)                       |
 | :------ | :--------- | :----------------- | :--------------------------------------------- |
 | Rev.1.0 | 2026-12-02 | プロジェクトチーム | 新規作成（初版制定）。実装から環境の条件を起こした |
+| Rev.1.1 | 2026-12-03 | プロジェクトチーム | ローカルでも `PKR_VAR_*` で Packer 変数を上書きできるようにした（#4） |

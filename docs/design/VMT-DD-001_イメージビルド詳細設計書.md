@@ -5,9 +5,9 @@ document_number: "VMT-DD-001"
 document_role: "normative"
 ssot_scope: "module_behavior"
 status: "draft"
-version: "1.0"
+version: "1.1"
 created_at: "2026-12-02"
-updated_at: "2026-12-02"
+updated_at: "2026-12-03"
 author: "プロジェクトチーム"
 owner: "プロジェクトチーム"
 purpose: "ビルドの入口、ビルダーの導入、実行環境の診断、Packer の VM 定義、プロビジョニング、配布用の後始末について、入力・処理順序・失敗時の振る舞いを定めるため"
@@ -86,6 +86,7 @@ F-001 の冪等性が条件付きなのは、`build` と `dist` が毎回 `outpu
 - **事後条件**: `build` は `output/<image_name>` と `output/manifest.json` を作る。コンテナ内で作ったファイル（`output/`、`.cache/`、`dist/`）の所有者を、ホストのユーザーに戻す。
 - **タイムアウト / キャンセル**: 本体には無い。Packer の SSH 待ち（F-006）に従う。
 - **ログ**: Packer の詳細ログは `PACKER_LOG=1` で出す。プロキシの値はコマンドラインに出さず、`docker run -e 変数名` で環境から引き継ぐ。
+- **Packer 変数**: ホストにある `PKR_VAR_*` をすべて同じ方法（`-e 変数名`）でコンテナへ引き継ぐ。CI と同じく、export するだけで既定値を上書きできる。
 
 #### 機能契約（機能ID: F-002）
 
@@ -118,7 +119,8 @@ F-001 の冪等性が条件付きなのは、`build` と `dist` が毎回 `outpu
 - **判定**: `curl` が成功し、HTTP コードが `000` 以外なら到達できたとみなす（401 も到達できている）。失敗したら 4.1 の分類で原因を表示する。
 - **事後条件**: 必須サイト（`CHECKS` の3列目が `1`）がすべて到達できれば 0、1つでも失敗すれば 1 で終わる。任意サイトの失敗は終了コードに影響しない。
 - **タイムアウト**: 接続 8 秒、1 サイトあたり全体 20 秒。
-- **案件での変更点**: `CHECKS`（`TEMPLATE:`）。ベースイメージやコンテナレジストリを変えたら合わせる。
+- **ベースイメージの確認先**: `PKR_VAR_base_image_url`、無ければ `packer/rocky8.pkr.hcl` の `base_image_url` の既定値から、置き場所のディレクトリを求めて接続する。ファイル本体は取得しない。ベースイメージを差し替えても、確認先は自動で追従する。
+- **案件での変更点**: `CHECKS`（`TEMPLATE:`）。ゲストの `dnf` のミラーやコンテナレジストリを変えたら合わせる。
 
 #### 機能契約（機能ID: F-006）
 
@@ -202,6 +204,9 @@ F-001 の冪等性が条件付きなのは、`build` と `dist` が毎回 `outpu
 | `ssh_timeout`         | 期間     | `20m`                                 | tcg では長くする                                                     |
 | `proxy_url`           | URL      | 空                                    | sensitive。F-007 へ渡す                                              |
 | `no_proxy`            | 文字列   | `localhost,127.0.0.1`                 | F-007 へ渡す                                                         |
+| `timezone`            | 文字列   | `Asia/Tokyo`                          | `TEMPLATE:`。F-007 へ `TIMEZONE` として渡す                          |
+| `locale`              | 文字列   | `ja_JP.UTF-8`                         | `TEMPLATE:`。F-007 へ `LOCALE` として渡す                            |
+| `network_name`        | 文字列   | `app_net`                             | `TEMPLATE:`。F-007 と F-008 へ `NETWORK_NAME` として渡す             |
 | `login_password`      | 文字列   | 雛形の仮値                            | sensitive、`TEMPLATE:`。F-009 へ渡す。`dist-src/README.txt` と揃える |
 | `output_directory`    | パス     | `output`                              | 出力先                                                               |
 | `image_name`          | 文字列   | `app-vm-base.qcow2`                   | `TEMPLATE:`。出力ファイル名                                          |
@@ -212,9 +217,9 @@ F-001 の冪等性が条件付きなのは、`build` と `dist` が毎回 `outpu
 | :-------------------- | :----------- | :-------------------- | :----------------------------------- |
 | `PROVISION_PROXY_URL` | F-007、F-008 | 空                    | VM 内の `dnf` と `podman` のプロキシ |
 | `PROVISION_NO_PROXY`  | F-007、F-008 | `localhost,127.0.0.1` | 除外先                               |
-| `TIMEZONE`            | F-007        | `Asia/Tokyo`          | `TEMPLATE:`                          |
-| `LOCALE`              | F-007        | `ja_JP.UTF-8`         | `TEMPLATE:`                          |
-| `NETWORK_NAME`        | F-007、F-008 | `app_net`             | `TEMPLATE:`。両方で揃える            |
+| `TIMEZONE`            | F-007        | `Asia/Tokyo`          | Packer 変数 `timezone` から渡す      |
+| `LOCALE`              | F-007        | `ja_JP.UTF-8`         | Packer 変数 `locale` から渡す        |
+| `NETWORK_NAME`        | F-007、F-008 | `app_net`             | Packer 変数 `network_name` から渡す  |
 | `VM_LOGIN_PASSWORD`   | F-009        | なし（必須）          | `login_password` から渡す            |
 
 ### 2.4 出力 DTO スキーマ・戻り値仕様
@@ -357,3 +362,4 @@ CI の `build-image` は、ビルダーコンテナを使わずにジョブコ�
 | 版数    | 改訂日     | 変更者             | 変更内容・変更理由 (Why)                         |
 | :------ | :--------- | :----------------- | :----------------------------------------------- |
 | Rev.1.0 | 2026-12-02 | プロジェクトチーム | 新規作成（初版制定）。実装から振る舞いを起こした |
+| Rev.1.1 | 2026-12-03 | プロジェクトチーム | Packer 変数の引き継ぎ（#4）、VM 内の設定値の受け渡し（#5）、ベースイメージの確認先の追従（#7）を反映 |
