@@ -139,6 +139,18 @@
 
 **ルール**: ファイルには書かない（`project.env` にも書かない）。`dist-src/README.txt` には目印 `@@LOGIN_PASSWORD@@` を書き、`make-dist.sh` が配布物を作るときに、同じ値へ置き換える。
 
+### ログインユーザー
+
+**定義**: 配布 VM に SSH でログインするユーザー。Packer 変数 `login_user`（`project.env` の `PKR_VAR_login_user`。既定は `rocky`）。ベースイメージの標準ユーザーに合わせる（Rocky Linux は `rocky`、AlmaLinux は `almalinux`）。
+
+**ルール**: `dist-src/vm.ps1` の `ssh` の接続表示と、`dist-src/README.txt` にも同じ名前を書く。食い違うと `make-dist.sh` が止まる（`scripts/check-project.sh`）。
+
+### 社内 CA（`EXTRA_CA_CERT`）
+
+**定義**: SSL 検査をするプロキシが使う証明書の発行元（CA）。その証明書（PEM）のパスを、環境変数 `EXTRA_CA_CERT`（CI では File 型の CI/CD 変数）で渡す。
+
+**ルール**: 環境ごとに違うので、`project.env` には書かない。ビルダーとビルド用 VM の信頼ストアに入り、配布前に `cleanup.sh` が消す（配布 VM には残らない）。証明書だけのファイルにする（秘密鍵が入っていると止まる）。
+
 ### 開発者 / 利用者
 
 **定義**: 開発者は VM イメージをビルドして配布物を作る人。利用者は配布物を受け取り、Windows の VirtualBox で VM を使う人。
