@@ -5,7 +5,7 @@ document_number: "VMT-OP-001"
 document_role: "procedure"
 ssot_scope: "operation"
 status: "draft"
-version: "1.2"
+version: "1.3"
 created_at: "2026-12-02"
 updated_at: "2026-12-03"
 author: "プロジェクトチーム"
@@ -52,6 +52,12 @@ export PKR_VAR_login_password='...'   # 配布 VM の初期パスワード（フ
 bash scripts/check-project.sh         # project.env と vm.ps1・README.txt・meta-data の値が一致しているか（雛形のままなら ALLOW_TEMPLATE_MARKERS=1）
 ```
 
+SSL 検査をしているプロキシの環境では、社内 CA の証明書（PEM）のパスを渡す。ビルダーとビルド用 VM に入り、配布 VM には残らない。
+
+```bash
+export EXTRA_CA_CERT=/path/to/corp-ca.pem   # 証明書だけのファイル（秘密鍵が入っていると止まる）
+```
+
 プロキシが必要な環境では、先に設定する（どちらか一方でよい）。
 
 ```bash
@@ -61,7 +67,7 @@ export PROXY_URL=http://proxy.example.com:8080   # 例。実際の値は環境�
 
 | No. | 操作・確認内容                     | 期待結果                                                                  | 異常時の対応                                                                 |
 | :-- | :--------------------------------- | :------------------------------------------------------------------------ | :--------------------------------------------------------------------------- |
-| 1   | `./build.sh netcheck`              | 「必須サイトにすべて到達できます」と表示され、終了コード 0                | 表示された原因に従う。プロキシが必要なら `PROXY_URL`、証明書エラーなら社内 CA を確認する |
+| 1   | `./build.sh netcheck`              | 「必須サイトにすべて到達できます」と表示され、終了コード 0                | 表示された原因に従う。プロキシが必要なら `PROXY_URL`、証明書エラー（SSL 検査）なら `EXTRA_CA_CERT` で社内 CA の証明書を渡す |
 | 2   | `./build.sh kvmcheck`              | `/dev/kvm` が表示され、アクセラレーターの一覧に `kvm` がある              | docker グループと kvm の権限を確認する。使えなければ `ACCELERATOR=tcg` で続ける |
 | 3   | `./build.sh validate`              | 終了コード 0                                                              | Packer のエラーに従って `packer/rocky8.pkr.hcl` を直す                       |
 | 4   | `./build.sh build`                 | `[disk]` 行で空きが足りている。最後に `output/` の qcow2 と `manifest.json` が表示される | ディスク不足なら容量を空ける。SSH 待ちの時間切れなら KVM の有無を確認する。プロビジョニングの失敗はログの `✗` 行を見る |
@@ -93,7 +99,7 @@ AWS_PROFILE=<プロファイル名> S3_BUCKET=<バケット> S3_PREFIX=<プレ�
 
 | No. | 操作・確認内容                                         | 期待結果                                                         | 異常時の対応                                                         |
 | :-- | :----------------------------------------------------- | :--------------------------------------------------------------- | :------------------------------------------------------------------- |
-| 1   | CI/CD 変数 `PKR_VAR_login_password`（配布 VM の初期パスワード。Masked）を設定する。必要なら `PROXY_URL`（Masked）も設定する | 変数一覧にある | 初期パスワードが未設定だと、`build-image` は最初に止まる。認証情報を含む場合は必ず Masked にする |
+| 1   | CI/CD 変数 `PKR_VAR_login_password`（配布 VM の初期パスワード。Masked）を設定する。必要なら `PROXY_URL`（Masked）と、SSL 検査の環境では `EXTRA_CA_CERT`（Type: File。社内 CA の証明書 PEM）も設定する | 変数一覧にある | 初期パスワードが未設定だと、`build-image` は最初に止まる。認証情報を含む場合は必ず Masked にする |
 | 2   | パイプラインを実行し、`net-check` の結果を見る         | 必須サイトがすべて OK                                            | 失敗してもパイプラインは止まらない。結果を見て変数を直す             |
 | 3   | `kvm-check` の結果を見る                               | `/dev/kvm` があり、`packer validate` が成功                      | Runner の `config.toml` に `devices = ["/dev/kvm"]` があるか管理者に確認する |
 | 4   | `build-image` の結果を見る                             | `accelerator=kvm`、所要時間、`output/` と配布物のサイズが表示される | `accelerator=tcg` なら KVM が使えていない。5 時間で打ち切られる     |
@@ -131,3 +137,4 @@ AWS_PROFILE=<プロファイル名> S3_BUCKET=<バケット> S3_PREFIX=<プレ�
 | Rev.1.0 | 2026-12-02 | プロジェクトチーム | 新規作成（初版制定）     |
 | Rev.1.1 | 2026-12-03 | プロジェクトチーム | `PKR_VAR_*` による Packer 変数の上書き例を追加（#4、#5） |
 | Rev.1.2 | 2026-12-03 | プロジェクトチーム | `project.env` の編集、初期パスワードの環境変数、`check-project.sh` を手順に追加（#3） |
+| Rev.1.3 | 2026-12-03 | プロジェクトチーム | 社内 CA（`EXTRA_CA_CERT`）を手順に追加（#10） |

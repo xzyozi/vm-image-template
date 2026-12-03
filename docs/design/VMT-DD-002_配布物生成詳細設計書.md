@@ -5,7 +5,7 @@ document_number: "VMT-DD-002"
 document_role: "normative"
 ssot_scope: "module_behavior"
 status: "draft"
-version: "1.1"
+version: "1.2"
 created_at: "2026-12-02"
 updated_at: "2026-12-03"
 author: "プロジェクトチーム"
@@ -118,6 +118,7 @@ related_documents:
 | 案件名 | `PROJECT_NAME` | `dist-src/vm.ps1` の `$VmName`、`packer/cloud-init/meta-data` の `local-hostname` |
 | 配布 VM のメモリ | `DIST_VM_MEMORY_MB` | `vm.ps1` の `$MemoryMB`、README.txt の「VM に N GB を割り当てます」（N × 1024 が MB と等しいこと。N は小数でもよい） |
 | 配布 VM の CPU 数 | `DIST_VM_CPUS` | `vm.ps1` の `$Cpus` |
+| ログインユーザー | `PKR_VAR_login_user`（無ければ `rocky`） | `vm.ps1` の `$PortDefs` の `ssh` の `Hint`（`ユーザー名@{0}`）、README.txt の「ユーザー: 名前 /」、ポート表の `ssh -p N 名前@localhost`（書いてあれば） |
 | ポート | なし（`vm.ps1` の `$PortDefs` が正本） | README.txt のポート表に、`$PortDefs` の各行の表示名（`Label`）と PC 側ポート（`HostPort`）の行（`\| 表示名 \| ポート \| ... \|`）がある |
 
 - **読み取り**: 文字列の照合で読み取る。書式を変えると読み取れなくなるため、読み取れない項目も「確認できない」として止める（見落とさないため）。`vm.ps1` と `meta-data` の該当行には、書式を保つ注記がある。
@@ -244,7 +245,7 @@ flowchart TD
 | TR-101 | F-101      | `dist-src/` にマーカーが残っていれば止まり、`ALLOW_TEMPLATE_MARKERS=1` なら続く | 異常 / 正常 | TC-012        |
 | TR-102 | F-102      | 配布物の `*.ps1`・`*.txt` は BOM 付き・CRLF、`*.bat` は BOM なし・CRLF          | 正常     | TC-013           |
 | TR-103 | F-105      | zip に VDI・`dist-src/` の全ファイル・`SHA256SUMS` が入り、照合が通る          | 正常     | TC-014           |
-| TR-104 | F-106 | `project.env` と `vm.ps1`・README.txt・`meta-data` の値が食い違うと、`dist/` を作らずに止まる。一致すれば進む。読み取れない項目も止まる | 正常 / 異常 | TC-023、TC-024 |
+| TR-104 | F-106 | `project.env` と `vm.ps1`・README.txt・`meta-data` の値が食い違うと、`dist/` を作らずに止まる。一致すれば進む。読み取れない項目も止まる | 正常 / 異常 | TC-023、TC-024、TC-031 |
 | TR-105 | F-107 | 初期パスワードが README.txt にそのまま入る（記号・日本語を含んでも）。他のファイルとログには出ない。未設定・改行入りは止まる | 正常 / 異常 | TC-025 |
 | TR-106 | F-105 | zip の名前が案件名から決まる（`PROJECT_NAME` を変えると変わる） | 正常 | TC-024 |
 
@@ -277,3 +278,4 @@ flowchart TD
 | :------ | :--------- | :----------------- | :--------------------------------------------- |
 | Rev.1.0 | 2026-12-02 | プロジェクトチーム | 新規作成（初版制定）。実装から振る舞いを起こした |
 | Rev.1.1 | 2026-12-03 | プロジェクトチーム | 案件設定との食い違いの確認（F-106）と、初期パスワードの差し込み（F-107）を追加（#3） |
+| Rev.1.2 | 2026-12-03 | プロジェクトチーム | 案件設定の確認（F-106）に、ログインユーザーを追加（#8） |

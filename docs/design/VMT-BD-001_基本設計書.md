@@ -5,7 +5,7 @@ document_number: "VMT-BD-001"
 document_role: "normative"
 ssot_scope: "system_architecture"
 status: "draft"
-version: "1.2"
+version: "1.3"
 created_at: "2026-12-02"
 updated_at: "2026-12-03"
 author: "プロジェクトチーム"
@@ -148,7 +148,7 @@ flowchart LR
 
 - **対応OS**:
   - ビルド: x86_64 の Linux。ローカルは Windows の WSL2 を想定する。ビルダーは Ubuntu 24.04。
-  - ゲスト: Rocky Linux 8.10（GenericCloud の qcow2）。
+  - ゲスト: Rocky Linux 8.10（GenericCloud の qcow2）。RHEL 系の別の版（Rocky 9、AlmaLinux など）にも、ベースイメージの URL・チェックサム・ログインユーザーを変えるだけで切り替えられる（実ビルドは未確認）。RHEL 系以外は対象外。
   - 利用者: Windows と VirtualBox 7.x。`vm.ps1` は Windows PowerShell 5.1 で動く。
 - **ランタイム要件**: bash、Packer、QEMU。版と固定方法は [VMT-ENV-001](../setup/VMT-ENV-001_環境・開発基盤仕様書.md) を正本とする。
 - **依存管理の正本**: ビルダーの導入物と Packer の版は `scripts/install-builder-deps.sh`、Packer プラグインは `packer/rocky8.pkr.hcl` の `required_plugins`。
@@ -187,6 +187,7 @@ flowchart LR
   - プロキシの URL は表示時に `user:pass@` を `***@` に伏せる。Packer 変数 `proxy_url` と `login_password` は `sensitive` にする。
   - 値は環境変数（`PKR_VAR_*`、`docker run -e 変数名`）で渡し、コマンドラインに出さない。
   - 配布 VM の初期パスワードは、リポジトリのファイル（`project.env`、Packer 変数の既定値、README.txt）に書かない。環境変数 `PKR_VAR_login_password`（CI では CI/CD 変数）で渡し、README.txt には目印だけを書く。配布物を作るときに、`make-dist.sh` が目印を値に置き換える。認証情報らしい名前を `project.env` に書くと、読み込み時に止まる。
+  - 社内 CA（SSL 検査のあるプロキシの環境）の証明書は、環境変数 `EXTRA_CA_CERT`（証明書の PEM のパス）で渡す。環境ごとに違うため `project.env` には書かない。秘密鍵が入っていれば止まる。ビルダー（`install-builder-deps.sh`）とビルド用 VM（`provision-base.sh`）の信頼ストアに入れ、配布する前に `cleanup.sh` が消す。配布 VM が、ビルドした側の CA を信頼しないようにするためである。
   - 配布イメージからは、プロキシ設定、シェル履歴、ログ、`dnf` のキャッシュ、SSH ホスト鍵、`machine-id` を消す。
 
 ---
@@ -210,6 +211,7 @@ flowchart LR
 | コンテナネットワーク名    | Packer 変数 `network_name`（基盤とアプリの両フェーズへ渡す）。`provision-app.sh` の `podman run --net` はこの値を使う |
 | 確認する外部サイト        | `scripts/net-check.sh` の `CHECKS`（ゲストの `dnf` のミラー、使うコンテナレジストリ）。ベースイメージの取得先は `base_image_url` に自動で追従する |
 | 案件名                    | `project.env` の `PROJECT_NAME`（正本）と、`dist-src/vm.ps1` の `$VmName`、`packer/cloud-init/meta-data` の `local-hostname`。`make-dist.sh` が突き合わせ、食い違えば止まる。qcow2 の名前、配布 zip の名前、ビルダーのイメージ名は、案件名から決まる |
+| ログインユーザー          | `project.env` の `PKR_VAR_login_user`（既定 `rocky`。正本）と、`dist-src/vm.ps1` の `ssh` の接続表示（`ユーザー名@{0}`）、`dist-src/README.txt` の「ユーザー:」とポート表の ssh の接続例。`make-dist.sh` が突き合わせ、食い違えば止まる。ベース OS を変えるときは、ベースイメージの URL・チェックサムと合わせて変える |
 
 変更したら、該当する詳細設計書と [VMT-TEST-001](../test/VMT-TEST-001_雛形検証計画・結果報告書.md) の対応するケースを同じ変更で更新する。
 
@@ -236,3 +238,4 @@ flowchart LR
 | Rev.1.0 | 2026-12-02 | プロジェクトチーム | 新規作成（初版制定）。実装から構成と境界を起こした |
 | Rev.1.1 | 2026-12-03 | プロジェクトチーム | ネットワーク名を Packer 変数に集約（#5）、ベースイメージの確認先を自動化（#7） |
 | Rev.1.2 | 2026-12-03 | プロジェクトチーム | 案件ごとの値を `project.env` に集め、`check-project.sh` で食い違いを確認する。初期パスワードをファイルに書かない方式にした（#3） |
+| Rev.1.3 | 2026-12-03 | プロジェクトチーム | ログインユーザーを Packer 変数にし（#8）、社内 CA を渡せるようにした（#10） |

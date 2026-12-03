@@ -5,7 +5,7 @@ document_number: "VMT-DD-003"
 document_role: "normative"
 ssot_scope: "module_behavior"
 status: "draft"
-version: "1.1"
+version: "1.2"
 created_at: "2026-12-02"
 updated_at: "2026-12-03"
 author: "プロジェクトチーム"
@@ -152,7 +152,7 @@ related_documents:
 | `Hint`      | 書式     | 接続方法の表示。`{0}` がホスト名、`{1}` がポート                        |
 
 雛形の既定は `web`（8080 → 8080）と `ssh`（2222 → 22）。`ssh` は F-207 に使うため必須で、無ければ全操作が止まる。
-`Label` と `HostPort` は、README.txt のポート表（`| 表示名 | PC 側ポート | ... |`）に同じ値の行が無いと、`make-dist.sh` が止まる。1 行に 1 項目、`Label` と `HostPort` をこの順で書く書式を保つこと。
+`Label` と `HostPort` は、README.txt のポート表（`| 表示名 | PC 側ポート | ... |`）に同じ値の行が無いと、`make-dist.sh` が止まる。1 行に 1 項目、`Label` と `HostPort` をこの順で書く書式を保つこと。`ssh` の `Hint` には、ログインユーザー（`project.env` の `PKR_VAR_login_user`。既定は `rocky`）を「ユーザー名@{0}」の形で書く。README.txt の「ユーザー:」と揃わないと、`make-dist.sh` が止まる。
 
 ### 2.4 出力 DTO スキーマ・戻り値仕様
 
@@ -272,3 +272,4 @@ stateDiagram-v2
 | :------ | :--------- | :----------------- | :--------------------------------------------- |
 | Rev.1.0 | 2026-12-02 | プロジェクトチーム | 新規作成（初版制定）。実装から振る舞いを起こした |
 | Rev.1.1 | 2026-12-03 | プロジェクトチーム | `VmName`・`MemoryMB`・`Cpus` を `project.env` と、ポートを README.txt と照合することを追記（#3） |
+| Rev.1.2 | 2026-12-03 | プロジェクトチーム | `ssh` の接続表示のユーザー名を、`project.env` のログインユーザーと照合することを追記（#8） |
